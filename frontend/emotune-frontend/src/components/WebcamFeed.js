@@ -1,46 +1,98 @@
-
 import React, { useRef, useState, useCallback } from "react";
 import Webcam from "react-webcam";
 import { getEmotion } from "../api/backend";
 import "../App.css";
 import { FaCamera, FaUpload, FaRedo, FaTimes } from "react-icons/fa";
 
-const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage}) => {
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_DIMENSION = 1024;
+
+const compressUploadedImage = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onloadend = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Selected file is not a valid image."));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > MAX_UPLOAD_DIMENSION || height > MAX_UPLOAD_DIMENSION) {
+          const scale = MAX_UPLOAD_DIMENSION / Math.max(width, height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+};
+
+const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage, setError }) => {
   const webcamRef = useRef(null);
   const [uploadedImage, setUploadedImage] = useState(null);
   const [isWebcamActive, setIsWebcamActive] = useState(false);
 
+  const reportError = useCallback(
+    (msg) => {
+      if (setError) setError(msg);
+    },
+    [setError]
+  );
+
   const resetFeed = () => {
-  setUploadedImage(null);
-  setIsWebcamActive(false);
+    setUploadedImage(null);
+    setIsWebcamActive(false);
 
-  if (setImage) setImage(null);
+    if (setImage) setImage(null);
+    reportError(null);
 
-  localStorage.removeItem("detectedImage");
-  localStorage.removeItem("detectedEmotion");
+    // Ensure no legacy raw face images remain persisted in localStorage.
+    localStorage.removeItem("detectedImage");
+    localStorage.removeItem("detectedEmotion");
 
-  setEmotion(null);
-  sessionStorage.removeItem("freshLogin");
-};
+    setEmotion(null);
+    sessionStorage.removeItem("freshLogin");
+  };
 
+  const processImage = useCallback(
+    async (imageSrc) => {
+      setProcessing(true);
+      reportError(null);
+      setUploadedImage(imageSrc);
+      if (setImage) setImage(imageSrc);
 
-  const processImage = useCallback(async (imageSrc) => {
-    setProcessing(true);
-    const base64Data = imageSrc.includes(",") ? imageSrc.split(",")[1] : imageSrc;
-    setUploadedImage(imageSrc);
-    if (setImage) setImage(imageSrc);
-    localStorage.setItem("detectedImage", imageSrc);
-    try {
-      const res = await getEmotion(base64Data);
-      setEmotion(res.emotion);
-      localStorage.setItem("detectedEmotion", res.emotion);
-    } catch (err) {
-      console.error("Error fetching emotion:", err);
-      setEmotion("Error: Try Again");
-    } finally {
-      setProcessing(false);
-    }
-  }, [setEmotion, setProcessing, setImage]);
+      try {
+        const res = await getEmotion(imageSrc);
+        if (res?.error) {
+          setEmotion(null);
+          localStorage.removeItem("detectedEmotion");
+          reportError(res.error);
+          return;
+        }
+        if (res?.emotion) {
+          setEmotion(res.emotion);
+        } else {
+          setEmotion(null);
+          reportError("No face detected. Try again with clearer lighting.");
+        }
+      } catch (err) {
+        console.error("Error fetching emotion:", err);
+        setEmotion(null);
+        reportError("Emotion detection failed. Please try again.");
+      } finally {
+        setProcessing(false);
+      }
+    },
+    [setEmotion, setProcessing, setImage, reportError]
+  );
 
   const captureSnapshot = useCallback(() => {
     if (webcamRef.current) {
@@ -48,26 +100,53 @@ const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage}) => {
       if (imageSrc) {
         setIsWebcamActive(false);
         processImage(imageSrc);
+      } else {
+        reportError("Could not capture a snapshot from the camera.");
       }
     }
-  }, [processImage]);
+  }, [processImage, reportError]);
 
   const handleFileUpload = async (event) => {
     setIsWebcamActive(false);
-    const file = event.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => processImage(reader.result);
-      reader.readAsDataURL(file);
+    reportError(null);
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      reportError("Please upload a JPEG, PNG, or WebP image.");
+      return;
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      reportError("Image must be 5 MB or smaller.");
+      return;
+    }
+
+    try {
+      const compressedDataUrl = await compressUploadedImage(file);
+      processImage(compressedDataUrl);
+    } catch (err) {
+      reportError(err.message || "Could not process uploaded image.");
     }
   };
 
   const handleStartCamera = () => {
+    reportError(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      reportError("Camera access requires HTTPS or localhost in a supported browser.");
+      return;
+    }
     if (uploadedImage) {
       setUploadedImage(null);
-      setEmotion("---");
+      setEmotion(null);
     }
     setIsWebcamActive(true);
+  };
+
+  const handleCameraError = () => {
+    setIsWebcamActive(false);
+    reportError("Camera access denied or unavailable. You can upload a photo instead.");
   };
 
   return (
@@ -77,8 +156,10 @@ const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage}) => {
           <Webcam
             ref={webcamRef}
             screenshotFormat="image/jpeg"
+            screenshotQuality={0.85}
             className="webcam"
-            videoConstraints={{ facingMode: "user" }}
+            videoConstraints={{ facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }}
+            onUserMediaError={handleCameraError}
           />
         ) : uploadedImage ? (
           <img src={uploadedImage} alt="Captured or Uploaded" className="webcam" />
@@ -94,7 +175,7 @@ const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage}) => {
       <div className="action-buttons-group">
         <input
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp"
           id="fileUpload"
           onChange={handleFileUpload}
           style={{ display: "none" }}
@@ -102,7 +183,11 @@ const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage}) => {
         />
 
         {/* Upload Button */}
-        <label htmlFor="fileUpload" className={`control-btn ${isWebcamActive ? "disabled" : ""}`} data-tip="Upload Photo">
+        <label
+          htmlFor="fileUpload"
+          className={`control-btn ${isWebcamActive ? "disabled" : ""}`}
+          data-tip="Upload Photo"
+        >
           <FaUpload />
         </label>
 

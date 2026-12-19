@@ -1,15 +1,17 @@
+import logging
 
-import os
 import requests
-from flask import Blueprint, request, jsonify
-from dotenv import load_dotenv
-from ml.spotify import sp  
-from flask import current_app
+from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
-load_dotenv()
+from db import get_cursor, rollback_quietly
+from routes.spotify_oauth import get_valid_spotify_token, spotify_request_with_retry
+
+logger = logging.getLogger(__name__)
 
 spotify_bp = Blueprint("spotify_bp", __name__)
+
+SPOTIFY_SEARCH_URL = "https://api.spotify.com/v1/search"
 
 EMOTION_TO_GENRE = {
     "happy": "pop upbeat",
@@ -23,165 +25,175 @@ EMOTION_TO_GENRE = {
 
 SUPPORTED_LANGUAGES = ["english", "hindi", "punjabi", "spanish", "tamil", "korean"]
 
+LANGUAGE_QUERY_MAP = {
+    "english": "",
+    "hindi": "hindi bollywood",
+    "punjabi": "punjabi sidhu moose wala ap dhillon karan aujla",
+    "spanish": "reggaeton latin",
+    "tamil": "tamil kollywood",
+    "korean": "kpop",
+    "french": "french chanson",
+}
+
+
 @spotify_bp.route("/recommendations", methods=["GET"])
 @jwt_required()
 def get_recommendations():
+    user_id = int(get_jwt_identity())
+    access_token, err = get_valid_spotify_token(user_id)
+
+    if err == "not_connected":
+        return jsonify({"error": "Spotify not connected for this user"}), 400
+    if err == "not_configured":
+        return jsonify({"error": "Spotify integration is not configured"}), 503
+    if err == "refresh_failed":
+        return jsonify({"error": "Spotify session expired. Please reconnect."}), 401
+
+    emotion = (request.args.get("emotion") or "neutral").strip().lower()
+    language = (request.args.get("language") or "").strip().lower()
+
+    genre = EMOTION_TO_GENRE.get(emotion, "pop")
+    lang_keywords = LANGUAGE_QUERY_MAP.get(language, "")
+    query = f"{genre} {lang_keywords}".strip()
+
     try:
-        user_id = int(get_jwt_identity())
-        mysql = current_app.config["MYSQL"]
-
-        cursor = mysql.connection.cursor()
-        cursor.execute("""
-            SELECT spotify_access_token, spotify_refresh_token, spotify_expires_at
-            FROM users WHERE id = %s
-        """, (user_id,))
-        row = cursor.fetchone()
-        cursor.close()
-
-        if not row or not row[0]:
-            return jsonify({"error": "Spotify not connected for this user"}), 400
-
-        access_token, refresh_token, expires_at = row
-        import time
-
-        if time.time() > float(expires_at):
-            from routes.spotify_oauth import refresh_user_token, save_tokens
-            new_access_token, expires_in = refresh_user_token(refresh_token)
-            save_tokens(user_id, new_access_token, refresh_token, expires_in)
-            access_token = new_access_token
-
-        headers = {"Authorization": f"Bearer {access_token}"}
-
-        emotion = request.args.get("emotion", "neutral").lower()
-        language = request.args.get("language", "").lower()
-
-        genre = EMOTION_TO_GENRE.get(emotion, "pop")
-
-        language_query_map = {
-            "english": "",
-            "hindi": "hindi bollywood",
-            "punjabi": "punjabi gurbani sidhu moose wala ap dhillon karan aujla",
-            "spanish": "reggaeton latin",
-            "korean": "kpop",
-            "french": "french chanson",
-        }
-
-        lang_keywords = language_query_map.get(language, "")
-        query = f"{genre} {lang_keywords}".strip()
-
-        response = requests.get(
-            f"https://api.spotify.com/v1/search?q={query}&type=track&limit=18",
-            headers=headers,
+        response = spotify_request_with_retry(
+            "GET",
+            SPOTIFY_SEARCH_URL,
+            params={"q": query, "type": "track", "limit": 18},
+            headers={"Authorization": f"Bearer {access_token}"},
         )
+        if response.status_code == 401:
+            refreshed_token, refresh_err = get_valid_spotify_token(user_id, force_refresh=True)
+            if refresh_err:
+                return jsonify({"error": "Spotify session expired. Please reconnect."}), 401
+            response = spotify_request_with_retry(
+                "GET",
+                SPOTIFY_SEARCH_URL,
+                params={"q": query, "type": "track", "limit": 18},
+                headers={"Authorization": f"Bearer {refreshed_token}"},
+            )
+    except requests.Timeout:
+        return jsonify({"error": "Spotify request timed out"}), 504
+    except requests.RequestException as exc:
+        logger.warning("Spotify recommendations request failed: %s", type(exc).__name__)
+        return jsonify({"error": "Spotify service unavailable"}), 502
 
-        if response.status_code != 200:
-            print("Spotify API error:", response.text)
-            return jsonify({"error": "Spotify request failed"}), 500
+    if response.status_code == 429:
+        return jsonify({"error": "Spotify rate limit reached. Please try again shortly."}), 429
+    if response.status_code != 200:
+        logger.warning("Spotify search API returned status %s", response.status_code)
+        return jsonify({"error": "Spotify request failed"}), 502
 
-        data = response.json().get("tracks", {}).get("items", [])
-        tracks = []
+    data = response.json().get("tracks", {}).get("items", [])
+    tracks = []
 
-        for item in data:
-            tracks.append({
-                "id": item.get("id"),
-                "name": item.get("name"),
-                "artist": item["artists"][0]["name"] if item.get("artists") else "Unknown Artist",
-                "image": item["album"]["images"][0]["url"] if item["album"].get("images") else "",
-                "preview": item.get("preview_url"),
-                "url": item["external_urls"]["spotify"],
-            })
-
-        return jsonify({
-            "emotion": emotion,
-            "language": language or "all",
-            "tracks": tracks
+    for item in data:
+        artists = item.get("artists") or []
+        album_images = (item.get("album") or {}).get("images") or []
+        external_urls = item.get("external_urls") or {}
+        tracks.append({
+            "id": item.get("id"),
+            "name": item.get("name"),
+            "artist": artists[0]["name"] if artists else "Unknown Artist",
+            "image": album_images[0]["url"] if album_images else "",
+            "preview": item.get("preview_url"),
+            "url": external_urls.get("spotify", ""),
         })
 
-    except Exception as e:
-        print("Error fetching Spotify recommendations:", e)
-        return jsonify({"error": "Failed to fetch recommendations", "details": str(e)}), 500
+    return jsonify({
+        "emotion": emotion,
+        "language": language or "all",
+        "tracks": tracks,
+    }), 200
 
-@spotify_bp.route('/like-song', methods=['POST'])
+
+@spotify_bp.route("/like-song", methods=["POST"])
 @jwt_required()
 def like_song():
-    mysql = current_app.config['MYSQL']
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
     user_id = int(get_jwt_identity())
-    song_id = data.get("song_id")
-    song_name = data.get("song_name")
+    raw_song_id = data.get("song_id")
+    raw_song_name = data.get("song_name")
 
-    if not song_id:
+    if not isinstance(raw_song_id, str) or not raw_song_id.strip():
         return jsonify({"error": "Missing song_id"}), 400
 
-    try:
-        cursor = mysql.connection.cursor()
-        cursor.execute(
-            """
-            INSERT IGNORE INTO liked_songs (user_id, song_id, song_name)
-            VALUES (%s, %s, %s)
-            """,
-            (user_id, song_id, song_name)
-        )
-        mysql.connection.commit()
-        if cursor.rowcount == 0:
-            return jsonify({"message": "Song already liked"}), 200
-        return jsonify({"message": "Song liked successfully"}), 201
+    song_id = raw_song_id.strip()
+    if len(song_id) > 255:
+        return jsonify({"error": "Invalid song_id"}), 400
 
-    except Exception as e:
-        print("DB Insert Error:", e)
+    song_name = raw_song_name.strip()[:255] if isinstance(raw_song_name, str) else None
+
+    try:
+        with get_cursor() as (conn, cursor):
+            try:
+                cursor.execute(
+                    """
+                    INSERT IGNORE INTO liked_songs (user_id, song_id, song_name)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (user_id, song_id, song_name),
+                )
+                conn.commit()
+                if cursor.rowcount == 0:
+                    return jsonify({"message": "Song already liked"}), 200
+                return jsonify({"message": "Song liked successfully"}), 201
+            except Exception:
+                rollback_quietly(conn)
+                raise
+    except Exception as exc:
+        logger.exception("DB insert error in like_song: %s", type(exc).__name__)
         return jsonify({"error": "Failed to like song"}), 500
 
 
-
-@spotify_bp.route('/liked-songs', methods=['GET'])
+@spotify_bp.route("/liked-songs", methods=["GET"])
 @jwt_required()
 def get_liked_songs():
-    mysql = current_app.config['MYSQL']
-
     user_id = int(get_jwt_identity())
 
     try:
-        cursor = mysql.connection.cursor()
-        cursor.execute(
-            "SELECT song_id, song_name, liked_at FROM liked_songs WHERE user_id = %s ORDER BY liked_at DESC",
-            (user_id,)
-        )
-        rows = cursor.fetchall()
+        with get_cursor() as (_conn, cursor):
+            cursor.execute(
+                "SELECT song_id, song_name, liked_at FROM liked_songs WHERE user_id = %s ORDER BY liked_at DESC",
+                (user_id,),
+            )
+            rows = cursor.fetchall()
 
-        liked_songs = []
-        for row in rows:
-            liked_songs.append({
+        liked_songs = [
+            {
                 "song_id": row[0],
                 "song_name": row[1],
-                "liked_at": row[2].strftime("%Y-%m-%d")
-            })
+                "liked_at": row[2].strftime("%Y-%m-%d") if row[2] else None,
+            }
+            for row in rows
+        ]
 
         return jsonify({"liked_songs": liked_songs}), 200
-
-    except Exception as e:
-        print("DB Fetch Error:", e)
+    except Exception as exc:
+        logger.exception("DB fetch error in get_liked_songs: %s", type(exc).__name__)
         return jsonify({"error": "Failed to fetch liked songs"}), 500
-
 
 
 @spotify_bp.route("/liked-songs/<string:song_id>", methods=["DELETE"])
 @jwt_required()
 def remove_liked_song(song_id):
-    mysql = current_app.config['MYSQL']
-
     user_id = int(get_jwt_identity())
 
     try:
-        cursor = mysql.connection.cursor()
-        cursor.execute(
-            "DELETE FROM liked_songs WHERE user_id = %s AND song_id = %s",
-            (user_id, song_id)
-        )
-        mysql.connection.commit()
+        with get_cursor() as (conn, cursor):
+            try:
+                cursor.execute(
+                    "DELETE FROM liked_songs WHERE user_id = %s AND song_id = %s",
+                    (user_id, song_id),
+                )
+                conn.commit()
+            except Exception:
+                rollback_quietly(conn)
+                raise
 
         return jsonify({"message": "Song removed successfully"}), 200
-
-    except Exception as e:
-        print("DB Delete Error:", e)
+    except Exception as exc:
+        logger.exception("DB delete error in remove_liked_song: %s", type(exc).__name__)
         return jsonify({"error": "Failed to remove song"}), 500

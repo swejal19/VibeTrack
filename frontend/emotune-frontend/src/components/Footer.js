@@ -71,7 +71,7 @@ const Footer = () => {
 
       {/* Bottom bar */}
       <div className="footer-bottom">
-        © 2025 VibeTrack. All rights reserved.
+        © 2026 VibeTrack. All rights reserved.
       </div>
     </footer>
   );

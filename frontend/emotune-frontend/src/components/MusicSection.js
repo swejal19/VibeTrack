@@ -2,9 +2,9 @@
 import React, { useEffect, useState, useCallback } from "react";
 import "../App.css";
 import { formatEmotion } from "../components/EmotionDisplay";
+import { API_URL } from "../api/backend";
 import { FaForward, FaBackward, FaRedo } from "react-icons/fa";
 
-const API_BASE = process.env.REACT_APP_API_URL;
 const SONGS_PER_PAGE = 3;
 
 const MusicSection = ({ emotion }) => {
@@ -12,6 +12,7 @@ const MusicSection = ({ emotion }) => {
   const [startIndex, setStartIndex] = useState(0);
   const [language, setLanguage] = useState("all");
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [likeAnimation, setLikeAnimation] = useState(null);
   const [spotifyConnected, setSpotifyConnected] = useState(false);
 
@@ -19,7 +20,7 @@ const MusicSection = ({ emotion }) => {
     const token = localStorage.getItem("token");
     if (!token) return;
 
-    fetch(`${API_BASE}/api/check-spotify`, {
+    fetch(`${API_URL}/api/check-spotify`, {
       method: "GET",
       credentials: "include",
       headers: { Authorization: `Bearer ${token}` },
@@ -37,19 +38,26 @@ const MusicSection = ({ emotion }) => {
 
   loadingRef.current = true;
   setLoading(true);
+  setErrorMsg("");
 
   try {
     const token = localStorage.getItem("token");
 
     const response = await fetch(
-      `${API_BASE}/api/recommendations?emotion=${emotion}&language=${language}`,
+      `${API_URL}/api/recommendations?emotion=${encodeURIComponent(emotion)}&language=${encodeURIComponent(language)}`,
       {
+        credentials: "include",
         headers: { Authorization: `Bearer ${token}` },
       }
     );
 
     const data = await response.json();
-    console.log("🎵 Recommendations response:", data);
+
+    if (!response.ok) {
+      setErrorMsg(data?.error || "Failed to load recommendations.");
+      setSongs([]);
+      return;
+    }
 
     const tracks =
       data.tracks ||
@@ -66,6 +74,7 @@ const MusicSection = ({ emotion }) => {
 
   } catch (err) {
     console.error("Error fetching songs:", err);
+    setErrorMsg("Unable to fetch recommendations right now.");
     setSongs([]);
   } finally {
     loadingRef.current = false;
@@ -110,8 +119,9 @@ const MusicSection = ({ emotion }) => {
         return;
       }
 
-      await fetch(`${API_BASE}/api/like-song`, {
+      await fetch(`${API_URL}/api/like-song`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -180,7 +190,7 @@ const MusicSection = ({ emotion }) => {
 
                 <div className="song-card">
                   <img
-                    src={song.image || "/default-album.png"}
+                    src={song.image || "/default-spotify.png"}
                     alt={song.name}
                     className="song-cover"
                   />
@@ -235,7 +245,11 @@ const MusicSection = ({ emotion }) => {
       ) : (
         !loading &&
         spotifyConnected &&
-        emotion && <p style={{ color: "#777" }}>No songs found.</p>
+        emotion && (
+          <p style={{ color: errorMsg ? "#ff6b6b" : "#777" }}>
+            {errorMsg || "No songs found."}
+          </p>
+        )
       )}
     </div>
   );

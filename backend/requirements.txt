@@ -1,13 +1,19 @@
-Flask
-Flask-Cors
-Flask-JWT-Extended
-python-dotenv
-Flask-Session
-Flask-Mail
-Flask-MySQLdb
-gunicorn
-requests
-werkzeug
-opencv-python-headless
+# Exact pins match versions verified in the local environment where available.
+# Range pins are used for packages added during deployment readiness (finalize exact
+# lock versions via `pip freeze` after installing on the target Python 3.10 runtime).
+
+Flask==3.1.2
+Flask-Cors==6.0.1
+Flask-JWT-Extended==4.7.1
+Flask-Limiter>=3.5,<4.0
+python-dotenv==1.1.1
+PyMySQL>=1.1,<2.0
+certifi==2025.8.3
+cloudinary>=1.40,<2.0
+Pillow==11.3.0
+gunicorn>=22.0,<24.0
+requests==2.32.5
+Werkzeug==3.1.3
+opencv-python-headless==4.12.0.88
 tensorflow==2.20.0
-huggingface_hub
+huggingface_hub==1.32.0

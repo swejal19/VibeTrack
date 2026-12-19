@@ -9,11 +9,11 @@ import {
   getMoodAnalytics,
   getMoodSummary,
   API_AUTH_URL,
+  API_URL,
+  resolvePhotoUrl,
 } from "../api/backend";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import MoodCharts from "../components/MoodCharts";
-
-const API_BASE = process.env.REACT_APP_API_URL;
 
 function ProfilePage() {
   const [user, setUser] = useState({ name: "", email: "" });
@@ -47,6 +47,27 @@ function ProfilePage() {
   };
 
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const spotifyStatus = params.get("spotify");
+    if (!spotifyStatus) return;
+
+    const statusMessages = {
+      connected: ["Spotify connected successfully!", "success"],
+      cancelled: ["Spotify connection was cancelled.", "error"],
+      invalid_state: ["Spotify login expired or was invalid. Please try again.", "error"],
+      error: ["Failed to connect Spotify. Please try again.", "error"],
+    };
+
+    const match = statusMessages[spotifyStatus];
+    if (match) {
+      setMessage(match[0]);
+      setMessageType(match[1]);
+    }
+    navigate("/profile", { replace: true });
+  }, [location.search, navigate]);
 
   useEffect(() => {
     if (!message) return;
@@ -103,24 +124,27 @@ function ProfilePage() {
       try {
         const data = await getProfile(token);
 
-        if (data.profile_photo && !data.profile_photo.startsWith("http")) {
-          const backendUrl =
-            process.env.REACT_APP_API_URL;
-          data.profile_photo = `${backendUrl}${data.profile_photo}`;
+        if (data.profile_photo) {
+          data.profile_photo = resolvePhotoUrl(data.profile_photo);
         }
 
         setUser(data);
       } catch (err) {
         console.error("Error fetching profile:", err);
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        navigate("/login", { replace: true });
+        if (err.status === 401 || err.status === 403) {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          navigate("/login", { replace: true });
+        } else {
+          setMessage("Could not load profile. Please refresh.");
+          setMessageType("error");
+        }
       }
     };
 
     const fetchLikedSongs = async () => {
       try {
-        const response = await fetch(`${API_BASE}/api/liked-songs`, {
+        const response = await fetch(`${API_URL}/api/liked-songs`, {
           method: "GET",
           credentials: "include",
           headers: {
@@ -152,7 +176,7 @@ function ProfilePage() {
 
     const fetchSpotifyInfo = async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/spotify/me`, {
+        const res = await fetch(`${API_URL}/api/spotify/me`, {
           credentials: "include",
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -191,9 +215,10 @@ function ProfilePage() {
 
     try {
       const res = await fetch(
-        `${API_BASE}/api/liked-songs/${songId}`,
+        `${API_URL}/api/liked-songs/${songId}`,
         {
           method: "DELETE",
+          credentials: "include",
           headers: { Authorization: `Bearer ${token}` },
         }
       );
@@ -204,7 +229,8 @@ function ProfilePage() {
       setLikedSongs((prev) => prev.filter((s) => s.song_id !== songId));
     } catch (err) {
       console.error("Remove error:", err);
-      alert("Failed to remove song");
+      setMessage("Failed to remove song");
+      setMessageType("error");
     }
   };
 
@@ -223,6 +249,7 @@ function ProfilePage() {
     try {
       const res = await fetch(`${API_AUTH_URL}/profile`, {
         method: "PUT",
+        credentials: "include",
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
       });
@@ -230,8 +257,7 @@ function ProfilePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to upload image");
 
-      const backendUrl = process.env.REACT_APP_API_URL;
-      const fullImageUrl = backendUrl + data.profile_photo;
+      const fullImageUrl = resolvePhotoUrl(data.profile_photo);
 
       setPreviewImage(fullImageUrl);
       setUser((prev) => ({ ...prev, profile_photo: fullImageUrl }));
@@ -300,20 +326,19 @@ function ProfilePage() {
 
       const res = await fetch(`${API_AUTH_URL}/profile`, {
         method: "PUT",
+        credentials: "include",
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok) throw new Error(data.error || "Failed to update profile.");
 
       setMessage("Profile updated successfully!");
       setMessageType("success");
 
       if (data.profile_photo) {
-        const backendUrl =
-          process.env.REACT_APP_API_URL;
-        const fullImageUrl = backendUrl + data.profile_photo;
+        const fullImageUrl = resolvePhotoUrl(data.profile_photo);
 
         setPreviewImage(fullImageUrl);
         setUser((prev) => ({ ...prev, profile_photo: fullImageUrl }));
@@ -418,8 +443,9 @@ function ProfilePage() {
                 onClick={async () => {
                   const token = localStorage.getItem("token");
 
-                  await fetch(`${API_BASE}/api/spotify/disconnect`, {
+                  await fetch(`${API_URL}/api/spotify/disconnect`, {
                     method: "POST",
+                    credentials: "include",
                     headers: {
                       Authorization: `Bearer ${token}`,
                     },

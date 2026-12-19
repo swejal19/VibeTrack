@@ -1,9 +1,7 @@
-
-
-from flask import Blueprint, jsonify, current_app
+from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
-import MySQLdb.cursors
-from datetime import datetime, timedelta
+from db import get_cursor
+from datetime import datetime, timedelta, timezone
 
 mood_bp = Blueprint("mood_bp", __name__)
 
@@ -11,21 +9,26 @@ mood_bp = Blueprint("mood_bp", __name__)
 @mood_bp.route("/history", methods=["GET"])
 @jwt_required()
 def get_mood_history():
-    mysql = current_app.config["MYSQL"]
-
     user_id = int(get_jwt_identity())
 
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-    cursor.execute("""
-        SELECT mood, detected_at
-        FROM mood_history
-        WHERE user_id = %s
-        ORDER BY detected_at DESC
-        LIMIT 20
-    """, (user_id,))
+    try:
+        limit = int(request.args.get("limit", 20))
+        offset = int(request.args.get("offset", 0))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid pagination parameters"}), 400
 
-    data = cursor.fetchall()
-    cursor.close()
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+
+    with get_cursor(dictionary=True) as (_conn, cursor):
+        cursor.execute("""
+            SELECT mood, detected_at
+            FROM mood_history
+            WHERE user_id = %s
+            ORDER BY detected_at DESC
+            LIMIT %s OFFSET %s
+        """, (user_id, limit, offset))
+        data = cursor.fetchall()
 
     return jsonify({"history": data}), 200
 
@@ -34,23 +37,19 @@ def get_mood_history():
 @mood_bp.route("/analytics", methods=["GET"])
 @jwt_required()
 def mood_analytics():
-    mysql = current_app.config["MYSQL"]
-
     user_id = int(get_jwt_identity())
 
-    one_week_ago = datetime.now() - timedelta(days=7)
+    one_week_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
 
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-    cursor.execute("""
-        SELECT mood, detected_at
-        FROM mood_history
-        WHERE user_id = %s
-        AND detected_at >= %s
-        ORDER BY detected_at ASC
-    """, (user_id, one_week_ago))
-
-    rows = cursor.fetchall()
-    cursor.close()
+    with get_cursor(dictionary=True) as (_conn, cursor):
+        cursor.execute("""
+            SELECT mood, detected_at
+            FROM mood_history
+            WHERE user_id = %s
+            AND detected_at >= %s
+            ORDER BY detected_at ASC
+        """, (user_id, one_week_ago))
+        rows = cursor.fetchall()
 
     if not rows:
         return jsonify({
@@ -78,25 +77,21 @@ def mood_analytics():
 @mood_bp.route("/summary", methods=["GET"])
 @jwt_required()
 def mood_summary():
-    mysql = current_app.config["MYSQL"]
-
     user_id = int(get_jwt_identity())
 
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-    cursor.execute("""
-        SELECT DATE(detected_at) AS d,
-            SUBSTRING_INDEX(
-                GROUP_CONCAT(mood ORDER BY detected_at DESC),
-                ',', 1
-            ) AS mood
-        FROM mood_history
-        WHERE user_id=%s
-        GROUP BY DATE(detected_at)
-        ORDER BY d DESC
-    """, (user_id,))
-    
-    rows = cursor.fetchall()
-    cursor.close()
+    with get_cursor(dictionary=True) as (_conn, cursor):
+        cursor.execute("""
+            SELECT DATE(detected_at) AS d,
+                SUBSTRING_INDEX(
+                    GROUP_CONCAT(mood ORDER BY detected_at DESC),
+                    ',', 1
+                ) AS mood
+            FROM mood_history
+            WHERE user_id=%s
+            GROUP BY DATE(detected_at)
+            ORDER BY d DESC
+        """, (user_id,))
+        rows = cursor.fetchall()
 
     if not rows:
         return jsonify({
@@ -104,10 +99,10 @@ def mood_summary():
             "dominant_mood": None,
             "summary": "No mood data found. Start tracking your emotions!"
         }), 200
-        
+
     dates = [row["d"] for row in rows]
     moods = [row["mood"] for row in rows]
-    today = datetime.utcnow().date()
+    today = datetime.now(timezone.utc).date()
     yesterday = today - timedelta(days=1)
 
     if dates[0] == today:
@@ -134,7 +129,6 @@ def mood_summary():
             break
 
     # --------- Dominant mood + summary ----------
-    moods = [row["mood"] for row in rows]
     dominant = max(set(moods), key=moods.count)
     summary = f"You are mostly feeling {dominant} recently."
 

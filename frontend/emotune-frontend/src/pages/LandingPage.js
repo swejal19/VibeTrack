@@ -1,5 +1,5 @@
 
-import React, { useLayoutEffect, useRef, useEffect,useState, useCallback } from "react";
+import React, { useLayoutEffect, useRef, useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   FaMusic, FaCamera, FaHeadphones,
@@ -8,6 +8,7 @@ import {
 
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import UmberFlute from "../components/UmberFlute";
 import { useAuth } from "../context/AuthContext";
 import "./LandingPage.css";
 
@@ -33,19 +34,19 @@ const LandingPage = ({ theme, toggleTheme }) => {
 
   const autoplayRef = useRef(null);
 
-const stopAutoplay = useCallback(() => {
-  if (autoplayRef.current) {
-    clearInterval(autoplayRef.current);
-    autoplayRef.current = null;
-  }
-}, []);
+  const stopAutoplay = useCallback(() => {
+    if (autoplayRef.current) {
+      clearInterval(autoplayRef.current);
+      autoplayRef.current = null;
+    }
+  }, []);
 
-const startAutoplay = useCallback(() => {
-  stopAutoplay();
-  autoplayRef.current = setInterval(() => {
-    setActiveIndex((prev) => (prev + 1) % features.length);
-  }, 1500);
-}, [stopAutoplay]);
+  const startAutoplay = useCallback(() => {
+    stopAutoplay();
+    autoplayRef.current = setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % features.length);
+    }, 1500);
+  }, [stopAutoplay]);
 
   useEffect(() => {
     startAutoplay();
@@ -151,9 +152,9 @@ const startAutoplay = useCallback(() => {
     <div className="landing-wrapper">
       <div className="cursor-glow"></div>
       <Header />
-      
+
       <section className="hero-centered">
-        
+
         <div className="hero-grid">
           <div className="hero-grid1">
             <h1 className="hero-title split-text">
@@ -175,11 +176,27 @@ const startAutoplay = useCallback(() => {
             </p>
 
             <div className="cta-wrapper">
-              <button
+              <UmberFlute
                 className="hero-cta"
+                label="Let's Start"
                 onClick={() => navigate(isAuthenticated ? "/vibetrack" : "/login")}
-              >
-                Let's Start</button>
+                background="transparent"
+                textColor="#FFFFFF"
+                buttonWidth={220}
+                buttonHeight={62}
+                radius={20}
+                reeds={7}
+                speed={3.8}
+                scene={{
+                  ground: "#4A3A6B",
+                  shade: "#12061E",
+                  ember: "#533895ff",
+                  glow: "#7B5CFF",
+                }}
+                advanced={{
+                  frost: 0,
+                }}
+              />
               <div className="emoji-1">😊
               </div>
               <div className="emoji-2">😡

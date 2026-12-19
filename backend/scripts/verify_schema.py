@@ -23,17 +23,30 @@ EXPECTED_TABLES = {
         "reset_token",
         "reset_expiry",
         "profile_photo",
-        "spotify_access_token",
-        "spotify_refresh_token",
-        "spotify_expires_at",
     },
-    "liked_songs": {"id", "user_id", "song_id", "song_name", "liked_at"},
+    "liked_songs": {
+        "id",
+        "user_id",
+        "track_id",
+        "track_name",
+        "artist_name",
+        "album_name",
+        "artwork_url",
+        "preview_url",
+        "track_url",
+        "liked_at",
+    },
     "mood_history": {"id", "user_id", "mood", "detected_at", "source", "meta"},
 }
 
-RECOMMENDED_MIGRATION_002 = {
+RECOMMENDED_HARDENING = {
     "users": {"profile_photo_public_id"},
-    "oauth_states": {"state_hash", "user_id", "expires_at", "created_at"},
+}
+
+REMOVED_SPOTIFY_COLUMNS = {
+    "spotify_access_token",
+    "spotify_refresh_token",
+    "spotify_expires_at",
 }
 
 
@@ -67,42 +80,56 @@ def main():
                 else:
                     print(f"[OK] Table `{table}` has all required columns.")
 
-            for table, rec_cols in RECOMMENDED_MIGRATION_002.items():
+                if table == "users":
+                    leftover = REMOVED_SPOTIFY_COLUMNS & actual_cols
+                    if leftover:
+                        print(f"[WARN] Removed Spotify columns still present on `users`: {sorted(leftover)}")
+                    else:
+                        print("[OK] No Spotify columns remain on `users`.")
+
+            if "oauth_states" in tables:
+                print("[WARN] Legacy `oauth_states` table still exists (safe to drop).")
+            else:
+                print("[OK] Legacy `oauth_states` table removed.")
+
+            for table, rec_cols in RECOMMENDED_HARDENING.items():
                 if table not in tables:
-                    print(f"[WARN] Migration 002 table missing: {table}")
+                    print(f"[WARN] Recommended table missing: {table}")
                     continue
                 cur.execute(f"SHOW COLUMNS FROM `{table}`")
                 actual_cols = {row[0] for row in cur.fetchall()}
                 missing = rec_cols - actual_cols
                 if missing:
-                    print(f"[WARN] Migration 002 columns missing in `{table}`: {sorted(missing)}")
+                    print(f"[WARN] Recommended columns missing in `{table}`: {sorted(missing)}")
                 else:
-                    print(f"[OK] Migration 002 verified for `{table}`.")
+                    print(f"[OK] Hardening columns verified for `{table}`.")
 
-            # Check unique constraints on liked_songs
+            # Check unique constraint on liked_songs (user_id, track_id)
             if "liked_songs" in tables:
                 cur.execute("SHOW INDEX FROM `liked_songs` WHERE Non_unique = 0")
                 uniq_rows = cur.fetchall()
                 uniq_keys = {}
                 for row in uniq_rows:
                     uniq_keys.setdefault(row[2], []).append(row[4])
-                has_user_song_uniq = any(
-                    set(cols) == {"user_id", "song_id"} for cols in uniq_keys.values()
+                has_user_track_uniq = any(
+                    set(cols) == {"user_id", "track_id"} for cols in uniq_keys.values()
                 )
-                if has_user_song_uniq:
-                    print("[OK] UNIQUE(user_id, song_id) exists on `liked_songs`.")
+                if has_user_track_uniq:
+                    print("[OK] UNIQUE(user_id, track_id) exists on `liked_songs`.")
                 else:
-                    print("[WARN] UNIQUE(user_id, song_id) missing on `liked_songs` (run migration 002).")
+                    print("[FAIL] UNIQUE(user_id, track_id) missing on `liked_songs`.")
+                    issues += 1
 
                 cur.execute(
                     "SELECT COUNT(*) FROM ("
-                    "  SELECT user_id, song_id FROM `liked_songs` "
-                    "  GROUP BY user_id, song_id HAVING COUNT(*) > 1"
+                    "  SELECT user_id, track_id FROM `liked_songs` "
+                    "  GROUP BY user_id, track_id HAVING COUNT(*) > 1"
                     ") dupes"
                 )
                 dup_likes = cur.fetchone()[0]
                 if dup_likes:
-                    print(f"[WARN] Found {dup_likes} duplicate (user_id, song_id) group(s) in `liked_songs`.")
+                    print(f"[FAIL] Found {dup_likes} duplicate (user_id, track_id) group(s) in `liked_songs`.")
+                    issues += 1
                 else:
                     print("[OK] No duplicate rows in `liked_songs`.")
 
@@ -149,4 +176,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

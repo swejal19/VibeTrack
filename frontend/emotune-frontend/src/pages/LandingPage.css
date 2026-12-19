@@ -247,8 +247,7 @@
   }
 }
 @media (max-width: 768px) {
-  .cursor-glow,
-  .cursor-dot {
+  .cursor-glow {
     display: none;
   }
 }
@@ -657,20 +656,6 @@ body:hover .cursor-glow {
   opacity: 1;
 }
 
-.cursor-dot {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 15px;
-  height: 15px;
-  background: #ffffff;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 1000;
-  transform: translate(-50%, -50%);
-  transition: transform 0.07s linear;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
-}
 @media (max-width: 900px) {
   .scroll-text-box p {
     max-width: none;   

@@ -1,11 +1,12 @@
 
 import React, { useState, useLayoutEffect } from "react";
 import { FaEnvelope, FaLock, FaSignInAlt } from "react-icons/fa";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import Header from "../components/Header";
 import "./Auth.css";
 import gsap from "gsap";
 import { loginUser } from "../api/backend";
+import { useAuth, getSafeRedirectPath } from "../context/AuthContext";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -26,6 +27,8 @@ const Login = () => {
 }, [message]);
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
 
   const validateEmail = (email) => {
     const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,19 +56,17 @@ const Login = () => {
         return;
       }
 
-      const safeUserData = {
-        id: response.user.id,
-        name: response.user.name,
-        email: response.user.email,
-      };
+      const saved = login(response.token, response.user);
+      if (!saved) {
+        setMessage("Invalid login response. Please try again.");
+        setMessageType("error");
+        return;
+      }
 
-      localStorage.setItem("user", JSON.stringify(safeUserData));
-      if (response.token) localStorage.setItem("token", response.token);
-
-      sessionStorage.removeItem("freshLogin");
       window.onpopstate = null;
 
-      navigate("/vibetrack", { replace: true });
+      const destination = getSafeRedirectPath(location.state, "/vibetrack");
+      navigate(destination, { replace: true });
     } catch (error) {
       setMessage("Network error. Please try again.");
       setMessageType("error");

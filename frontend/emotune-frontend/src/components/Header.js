@@ -4,9 +4,7 @@ import "./Header.css";
 
 import { FaUser, FaSignOutAlt, FaHome, FaSpotify } from 'react-icons/fa';
 import { useNavigate, useLocation } from "react-router-dom";
-import { getSpotifyProfile } from "../api/backend";
-
-const API_BASE = process.env.REACT_APP_API_URL;
+import { API_AUTH_URL, API_URL, getSpotifyProfile, initSpotifyOAuth } from "../api/backend";
 
 const Header = () => {
   const navigate = useNavigate();
@@ -23,7 +21,7 @@ const Header = () => {
     const token = localStorage.getItem("token");
     if (!token) return;
 
-    fetch(`${API_BASE}/api/check-spotify`, {
+    fetch(`${API_URL}/api/check-spotify`, {
       method: "GET",
       credentials: "include",
       headers: { Authorization: `Bearer ${token}` }
@@ -57,29 +55,29 @@ const Header = () => {
     const oldToken = localStorage.getItem("token");
     if (!oldToken) return navigate("/login");
 
-    let freshToken = oldToken;
-
     try {
-      const res = await fetch(`${API_BASE}/api/refresh-token`, {
+      const res = await fetch(`${API_AUTH_URL}/refresh-token`, {
         method: "POST",
         credentials: "include",
-        headers: { Authorization: `Bearer ${oldToken}` }
+        headers: { Authorization: `Bearer ${oldToken}` },
       });
 
-      const data = await res.json();
-      if (data?.token) {
-        freshToken = data.token;
-        localStorage.setItem("token", freshToken);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.token) {
+          localStorage.setItem("token", data.token);
+        }
       }
-    } catch (e) {
-      console.warn("Token refresh failed, using old token.");
+    } catch {
+      console.warn("Token refresh failed, proceeding with existing token.");
     }
 
-    const state = crypto.randomUUID();
-    localStorage.setItem("spotify_state", state);
-
-    window.location.href =
-      `${API_BASE}/api/login/spotify?token=${freshToken}&state=${state}`;
+    const result = await initSpotifyOAuth();
+    if (result?.authUrl) {
+      window.location.href = result.authUrl;
+    } else {
+      alert(result?.error || "Unable to connect Spotify right now.");
+    }
   };
 
   return (

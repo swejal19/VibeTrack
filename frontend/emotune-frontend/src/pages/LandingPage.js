@@ -73,9 +73,6 @@ const startAutoplay = useCallback(() => {
       const titleChars = gsap.utils.toArray(".hero-title .char");
       const subtitleChars = gsap.utils.toArray(".hero-subtitle .char");
 
-      console.log("FOUND title chars:", titleChars.length);
-      console.log("FOUND subtitle chars:", subtitleChars.length);
-
       if (titleChars.length === 0 || subtitleChars.length === 0) {
         gsap.set(".char", { opacity: 1 });
         return;
@@ -110,16 +107,14 @@ const startAutoplay = useCallback(() => {
       });
 
       const glow = document.querySelector(".cursor-glow");
-
-      window.addEventListener("mousemove", (e) => {
-        glow.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
-      });
-
       const dot = document.querySelector(".cursor-dot");
 
-      window.addEventListener("mousemove", (e) => {
-        dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
-      });
+      const handleCursorMove = (e) => {
+        if (glow) glow.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+        if (dot) dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+      };
+
+      window.addEventListener("mousemove", handleCursorMove);
 
       sectionsRef.current.forEach((sec) => {
         if (!sec) return;
@@ -142,6 +137,10 @@ const startAutoplay = useCallback(() => {
           }
         );
       });
+
+      return () => {
+        window.removeEventListener("mousemove", handleCursorMove);
+      };
 
     });
 

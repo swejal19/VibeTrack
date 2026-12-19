@@ -1,27 +1,74 @@
-
-from flask import Blueprint, request, jsonify, current_app
-import os
-import MySQLdb.cursors
-from werkzeug.security import generate_password_hash, check_password_hash
-from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
-from flask_mail import Message
+import hashlib
+import hmac
+import re
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
+
+import pymysql.err
+from flask import Blueprint, current_app, jsonify, request
+from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from db import get_cursor, rollback_quietly
+from extensions import limiter
+from services.cloudinary_service import (
+    ImageValidationError,
+    delete_profile_photo,
+    format_profile_photo_url,
+    upload_profile_photo,
+    validate_image_file,
+)
+from services.email_service import is_brevo_configured, send_password_reset_email
 
 auth_bp = Blueprint("auth", __name__)
 
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+GENERIC_RESET_MESSAGE = (
+    "If an account with that email exists, a password reset link has been sent."
+)
+
+
+def _normalize_email(value):
+    if not isinstance(value, str):
+        return ""
+    return value.strip().lower()
+
+
+def _is_valid_email(email):
+    return bool(email) and len(email) <= 254 and bool(_EMAIL_RE.match(email))
+
+
+def _validate_password_strength(password):
+    if not isinstance(password, str) or len(password) < 8:
+        return "Password must be at least 8 characters"
+    if len(password) > 128:
+        return "Password must be 128 characters or fewer"
+    if not any(c.isupper() for c in password):
+        return "Password must contain an uppercase letter"
+    if not any(c.isdigit() for c in password):
+        return "Password must contain a number"
+    return None
+
+
+def _hash_reset_token(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 # ----------------------- LOGIN -----------------------
 @auth_bp.route("/login", methods=["POST"])
+@limiter.limit("10 per minute")
 def login():
-    data = request.get_json()
-    email = data.get("email")
+    data = request.get_json(silent=True) or {}
+    email = _normalize_email(data.get("email"))
     password = data.get("password")
 
-    mysql = current_app.config["MYSQL"]
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-    cursor.execute("SELECT * FROM users WHERE email=%s", (email,))
-    user = cursor.fetchone()
-    cursor.close()
+    if not email or not isinstance(password, str) or not password:
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    with get_cursor(dictionary=True) as (_conn, cursor):
+        cursor.execute("SELECT * FROM users WHERE email=%s", (email,))
+        user = cursor.fetchone()
 
     if user and check_password_hash(user["password"], password):
         access_token = create_access_token(identity=str(user["id"]))
@@ -29,7 +76,7 @@ def login():
         return jsonify({
             "message": "Login successful",
             "token": access_token,
-            "user": {"id": user["id"], "name": user["name"], "email": user["email"]}
+            "user": {"id": user["id"], "name": user["name"], "email": user["email"]},
         }), 200
 
     return jsonify({"error": "Invalid credentials"}), 401
@@ -41,21 +88,19 @@ def login():
 def get_profile():
     user_id = int(get_jwt_identity())
 
-    mysql = current_app.config["MYSQL"]
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-    cursor.execute(
-        "SELECT id, name, email, profile_photo FROM users WHERE id=%s",
-        (user_id,)
-    )
-    user = cursor.fetchone()
-    cursor.close()
+    with get_cursor(dictionary=True) as (_conn, cursor):
+        cursor.execute(
+            "SELECT id, name, email, profile_photo FROM users WHERE id=%s",
+            (user_id,),
+        )
+        user = cursor.fetchone()
 
     if not user:
         return jsonify({"error": "User not found"}), 404
 
     if user["profile_photo"]:
-        backend_url = os.getenv("BACKEND_URL")
-        user["profile_photo"] = f"{backend_url}{user['profile_photo']}"
+        backend_url = current_app.config.get("BACKEND_URL", "")
+        user["profile_photo"] = format_profile_photo_url(user["profile_photo"], backend_url)
 
     return jsonify(user), 200
 
@@ -66,41 +111,84 @@ def get_profile():
 def update_profile():
     user_id = int(get_jwt_identity())
 
-    new_name = request.form.get("name")
+    new_name = (request.form.get("name") or "").strip()
     profile_photo = request.files.get("profile_photo")
 
     if not new_name:
         return jsonify({"error": "Name is required"}), 400
+    if len(new_name) > 100:
+        return jsonify({"error": "Name must be 100 characters or fewer"}), 400
 
-    mysql = current_app.config["MYSQL"]
-    cursor = mysql.connection.cursor()
+    backend_url = current_app.config.get("BACKEND_URL", "")
+    has_new_photo = profile_photo is not None and bool(profile_photo.filename)
+    validated_bytes = None
 
-    photo_path = None
+    if has_new_photo:
+        try:
+            validated_bytes = validate_image_file(profile_photo)
+        except ImageValidationError as exc:
+            return jsonify({"error": str(exc)}), 400
 
-    if profile_photo:
-        upload_dir = os.path.join(os.getcwd(), "uploads")
-        os.makedirs(upload_dir, exist_ok=True)
+    old_public_id = None
+    new_url = None
+    new_public_id = None
 
-        filename = f"{user_id}_profile_{profile_photo.filename}"
-        filepath = os.path.join(upload_dir, filename)
-        profile_photo.save(filepath)
+    if has_new_photo:
+        with get_cursor(dictionary=True) as (_conn, cursor):
+            cursor.execute(
+                "SELECT profile_photo_public_id FROM users WHERE id=%s",
+                (user_id,),
+            )
+            existing = cursor.fetchone()
+            if not existing:
+                return jsonify({"error": "User not found"}), 404
+            old_public_id = existing.get("profile_photo_public_id")
 
-        photo_path = f"/uploads/{filename}"
+        try:
+            new_url, new_public_id = upload_profile_photo(
+                user_id, validated_bytes, current_app.config
+            )
+        except RuntimeError:
+            current_app.logger.error("Cloudinary upload failed: service not configured")
+            return jsonify({"error": "Image upload service is not configured"}), 503
+        except Exception as exc:
+            current_app.logger.exception("Cloudinary upload error: %s", type(exc).__name__)
+            return jsonify({"error": "Failed to upload profile photo"}), 502
 
-        cursor.execute(
-            "UPDATE users SET name=%s, profile_photo=%s WHERE id=%s",
-            (new_name, photo_path, user_id)
-        )
-    else:
-        cursor.execute(
-            "UPDATE users SET name=%s WHERE id=%s",
-            (new_name, user_id)
-        )
+    with get_cursor(dictionary=True) as (conn, cursor):
+        try:
+            if has_new_photo:
+                cursor.execute(
+                    "UPDATE users SET name=%s, profile_photo=%s, profile_photo_public_id=%s WHERE id=%s",
+                    (new_name, new_url, new_public_id, user_id),
+                )
+                conn.commit()
+                response_photo = new_url
+            else:
+                cursor.execute(
+                    "UPDATE users SET name=%s WHERE id=%s",
+                    (new_name, user_id),
+                )
+                cursor.execute(
+                    "SELECT profile_photo FROM users WHERE id=%s",
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+                conn.commit()
+                response_photo = format_profile_photo_url(
+                    row["profile_photo"] if row else None,
+                    backend_url,
+                )
+        except Exception:
+            rollback_quietly(conn)
+            if new_public_id:
+                delete_profile_photo(new_public_id, current_app.config)
+            raise
 
-    mysql.connection.commit()
-    cursor.close()
+    if old_public_id and new_public_id and old_public_id != new_public_id:
+        delete_profile_photo(old_public_id, current_app.config)
 
-    return jsonify({"message": "Profile updated successfully", "profile_photo": photo_path}), 200
+    return jsonify({"message": "Profile updated successfully", "profile_photo": response_photo}), 200
 
 
 # ----------------------- CHANGE PASSWORD -----------------------
@@ -108,173 +196,194 @@ def update_profile():
 @jwt_required()
 def change_password():
     user_id = int(get_jwt_identity())
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
     old_password = data.get("old_password")
     new_password = data.get("new_password")
 
-    if not old_password or not new_password:
+    if not isinstance(old_password, str) or not old_password or not isinstance(new_password, str) or not new_password:
         return jsonify({"error": "All fields are required"}), 400
 
-    mysql = current_app.config["MYSQL"]
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
+    strength_error = _validate_password_strength(new_password)
+    if strength_error:
+        return jsonify({"error": strength_error}), 400
 
-    cursor.execute("SELECT password FROM users WHERE id=%s", (user_id,))
-    user = cursor.fetchone()
+    with get_cursor(dictionary=True) as (conn, cursor):
+        cursor.execute("SELECT password FROM users WHERE id=%s", (user_id,))
+        user = cursor.fetchone()
 
-    if not user:
-        cursor.close()
-        return jsonify({"error": "User not found"}), 404
+        if not user:
+            return jsonify({"error": "User not found"}), 404
 
-    if not check_password_hash(user["password"], old_password):
-        cursor.close()
-        return jsonify({"error": "Old password is incorrect"}), 401
-    
-    if len(new_password) < 8:
-        cursor.close()
-        return jsonify({"error": "Password must be at least 8 characters"}), 400
+        if not check_password_hash(user["password"], old_password):
+            return jsonify({"error": "Old password is incorrect"}), 401
 
-    if not any(c.isupper() for c in new_password):
-        cursor.close()
-        return jsonify({"error": "Password must contain an uppercase letter"}), 400
-
-    if not any(c.isdigit() for c in new_password):
-        cursor.close()
-        return jsonify({"error": "Password must contain a number"}), 400
-
-    hashed = generate_password_hash(new_password)
-    cursor.execute("UPDATE users SET password=%s WHERE id=%s", (hashed, user_id))
-    mysql.connection.commit()
-    cursor.close()
+        hashed = generate_password_hash(new_password)
+        try:
+            cursor.execute("UPDATE users SET password=%s WHERE id=%s", (hashed, user_id))
+            conn.commit()
+        except Exception:
+            rollback_quietly(conn)
+            raise
 
     return jsonify({"message": "Password updated successfully"}), 200
 
 
 # ----------------------- SIGNUP -----------------------
 @auth_bp.route("/signup", methods=["POST"])
+@limiter.limit("5 per minute")
 def signup():
-    data = request.get_json()
-    name = data.get("name")
-    email = data.get("email")
+    data = request.get_json(silent=True) or {}
+    raw_name = data.get("name")
+    name = raw_name.strip() if isinstance(raw_name, str) else ""
+    email = _normalize_email(data.get("email"))
     password = data.get("password")
 
-    if not name or not email or not password:
+    if not name or not email or not isinstance(password, str) or not password:
         return jsonify({"error": "All fields are required"}), 400
 
-    mysql = current_app.config["MYSQL"]
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
+    if len(name) < 2 or len(name) > 100:
+        return jsonify({"error": "Name must be between 2 and 100 characters"}), 400
 
-    cursor.execute("SELECT * FROM users WHERE email=%s", (email,))
-    exists = cursor.fetchone()
-    if exists:
-        cursor.close()
-        return jsonify({"error": "User already exists"}), 409
+    if not _is_valid_email(email):
+        return jsonify({"error": "Please enter a valid email address"}), 400
 
-    hashed = generate_password_hash(password)
+    strength_error = _validate_password_strength(password)
+    if strength_error:
+        return jsonify({"error": strength_error}), 400
 
-    cursor.execute(
-        "INSERT INTO users (name, email, password) VALUES (%s, %s, %s)",
-        (name, email, hashed)
-    )
-    mysql.connection.commit()
+    with get_cursor(dictionary=True) as (conn, cursor):
+        cursor.execute("SELECT id FROM users WHERE email=%s", (email,))
+        if cursor.fetchone():
+            return jsonify({"error": "User already exists"}), 409
 
-    cursor.execute("SELECT id, name, email FROM users WHERE email=%s", (email,))
-    new_user = cursor.fetchone()
+        hashed = generate_password_hash(password)
+        try:
+            cursor.execute(
+                "INSERT INTO users (name, email, password) VALUES (%s, %s, %s)",
+                (name, email, hashed),
+            )
+            conn.commit()
+        except pymysql.err.IntegrityError:
+            rollback_quietly(conn)
+            return jsonify({"error": "User already exists"}), 409
+        except Exception:
+            rollback_quietly(conn)
+            raise
 
-    cursor.close()
+        cursor.execute("SELECT id, name, email FROM users WHERE email=%s", (email,))
+        new_user = cursor.fetchone()
+
     return jsonify({"user": new_user}), 201
 
 
 # ----------------------- FORGOT PASSWORD -----------------------
 @auth_bp.route("/forgot-password", methods=["POST"])
+@limiter.limit("5 per 15 minutes")
 def forgot_password():
-    data = request.get_json()
-    email = data.get("email")
+    data = request.get_json(silent=True) or {}
+    email = _normalize_email(data.get("email"))
 
-    if not email:
-        return jsonify({"error": "Email is required"}), 400
+    if not _is_valid_email(email):
+        return jsonify({"error": "Please enter a valid email address"}), 400
 
-    mysql = current_app.config["MYSQL"]
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
+    # Check email provider configuration before touching DB so we never leak account existence.
+    if not is_brevo_configured(current_app.config):
+        current_app.logger.error("Password reset skipped: Brevo email service is not configured")
+        return jsonify({"error": "Email service is not configured"}), 503
 
-    cursor.execute("SELECT * FROM users WHERE email=%s", (email,))
-    user = cursor.fetchone()
-    if not user:
-        cursor.close()
-        return jsonify({"error": "User not found"}), 404
+    with get_cursor(dictionary=True) as (conn, cursor):
+        cursor.execute("SELECT id, name, email FROM users WHERE email=%s", (email,))
+        user = cursor.fetchone()
 
-    token = secrets.token_urlsafe(32)
-    expiry = datetime.utcnow() + timedelta(hours=1)
+        if not user:
+            return jsonify({"message": GENERIC_RESET_MESSAGE}), 200
 
-    cursor.execute(
-        "UPDATE users SET reset_token=%s, reset_expiry=%s WHERE email=%s",
-        (token, expiry, email)
-    )
-    mysql.connection.commit()
-    cursor.close()
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = _hash_reset_token(raw_token)
+        expiry = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1)
 
-    mail = current_app.config["MAIL_INSTANCE"]
-    reset_link = f"{os.getenv('FRONTEND_URL')}/reset-password?token={token}&email={email}"
+        try:
+            cursor.execute(
+                "UPDATE users SET reset_token=%s, reset_expiry=%s WHERE id=%s",
+                (token_hash, expiry, user["id"]),
+            )
+            conn.commit()
+        except Exception:
+            rollback_quietly(conn)
+            raise
 
-    msg = Message(
-        subject="Password Reset Request",
-        sender=("VibeTrack", os.getenv("MAIL_USERNAME")),
-        recipients=[email],
-        body=f"Hello {user['name']},\n\nClick the link below to reset your password:\n{reset_link}\n\nThis link expires in 1 hour."
-    )
-    mail.send(msg)
+        frontend_url = current_app.config.get("FRONTEND_URL", "")
+        query = urlencode({"token": raw_token, "email": user["email"]})
+        reset_link = f"{frontend_url}/reset-password?{query}"
 
-    return jsonify({"message": "Password reset link sent"}), 200
+        try:
+            send_password_reset_email(
+                to_email=user["email"],
+                user_name=user["name"],
+                reset_link=reset_link,
+                config=current_app.config,
+            )
+        except Exception as exc:
+            current_app.logger.error("Password reset email delivery failed: %s", type(exc).__name__)
+            try:
+                cursor.execute(
+                    "UPDATE users SET reset_token=NULL, reset_expiry=NULL WHERE id=%s",
+                    (user["id"],),
+                )
+                conn.commit()
+            except Exception:
+                rollback_quietly(conn)
+
+    return jsonify({"message": GENERIC_RESET_MESSAGE}), 200
 
 
 # ----------------------- RESET PASSWORD -----------------------
 @auth_bp.route("/reset-password", methods=["POST"])
+@limiter.limit("10 per 15 minutes")
 def reset_password():
-    data = request.get_json()
-    email = data.get("email")
-    token = data.get("token")
+    data = request.get_json(silent=True) or {}
+    email = _normalize_email(data.get("email"))
+    raw_token = data.get("token")
     new_password = data.get("new_password")
 
-    if not email or not token or not new_password:
+    if not email or not isinstance(raw_token, str) or not raw_token or not isinstance(new_password, str) or not new_password:
         return jsonify({"error": "All fields are required"}), 400
 
-    if len(new_password) < 8:
-        return jsonify({"error": "Password must be at least 8 characters"}), 400
+    strength_error = _validate_password_strength(new_password)
+    if strength_error:
+        return jsonify({"error": strength_error}), 400
 
-    if not any(c.isupper() for c in new_password):
-        return jsonify({"error": "Password must contain an uppercase letter"}), 400
+    candidate_hash = _hash_reset_token(raw_token.strip())
 
-    if not any(c.isdigit() for c in new_password):
-        return jsonify({"error": "Password must contain a number"}), 400
-    
-    mysql = current_app.config["MYSQL"]
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
+    with get_cursor(dictionary=True) as (conn, cursor):
+        cursor.execute(
+            "SELECT id, reset_token, reset_expiry FROM users WHERE email=%s",
+            (email,),
+        )
+        user = cursor.fetchone()
 
-    cursor.execute(
-        "SELECT * FROM users WHERE email=%s AND reset_token=%s",
-        (email, token)
-    )
-    user = cursor.fetchone()
+        stored_hash = user.get("reset_token") if user else None
+        if not user or not stored_hash or not hmac.compare_digest(stored_hash, candidate_hash):
+            return jsonify({"error": "Invalid token or email"}), 400
 
-    if not user:
-        cursor.close()
-        return jsonify({"error": "Invalid token or email"}), 400
+        expiry = user.get("reset_expiry")
+        if not expiry or expiry < datetime.now(timezone.utc).replace(tzinfo=None):
+            return jsonify({"error": "Reset token has expired"}), 400
 
-    if user["reset_expiry"] < datetime.utcnow():
-        cursor.close()
-        return jsonify({"error": "Reset token has expired"}), 400
+        hashed = generate_password_hash(new_password)
 
-    hashed = generate_password_hash(new_password)
-
-    cursor.execute(
-        "UPDATE users SET password=%s, reset_token=NULL, reset_expiry=NULL WHERE email=%s",
-        (hashed, email)
-    )
-    mysql.connection.commit()
-    cursor.close()
+        try:
+            cursor.execute(
+                "UPDATE users SET password=%s, reset_token=NULL, reset_expiry=NULL WHERE id=%s",
+                (hashed, user["id"]),
+            )
+            conn.commit()
+        except Exception:
+            rollback_quietly(conn)
+            raise
 
     return jsonify({"message": "Password reset successfully"}), 200
-
 
 
 @auth_bp.route("/refresh-token", methods=["POST"])

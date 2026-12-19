@@ -40,14 +40,12 @@ function VibeTrackApp() {
     return;
   }
 
+  // Clear any legacy raw webcam image left in localStorage by older builds.
+  localStorage.removeItem("detectedImage");
+
   const savedEmotion = localStorage.getItem("detectedEmotion");
   if (VALID_EMOTIONS.includes(savedEmotion)) {
     setEmotion(savedEmotion);
-  }
-
-  const savedImage = localStorage.getItem("detectedImage");
-  if (savedImage && savedImage !== "null") {
-    setImage(savedImage);
   }
 }, [navigate]);
 
@@ -81,7 +79,6 @@ function VibeTrackApp() {
               }}
               setImage={(img) => {
                 setImage(img);
-                localStorage.setItem("detectedImage", img);
               }}
               setProcessing={setIsProcessing}
               setError={setError}

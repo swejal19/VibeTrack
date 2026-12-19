@@ -1,76 +1,105 @@
-
+import logging
 import os
-from flask import send_from_directory, Flask, jsonify
+
+from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
-from dotenv import load_dotenv
-from flask_mysqldb import MySQL
-from flask_mail import Mail
-from flask_session import Session
-from datetime import timedelta
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from routes.ml_routes import ml_bp
-from routes.spotify_routes import spotify_bp
+# Import config before route blueprints so .env is loaded prior to route imports.
+from config import build_config
+from db import get_cursor, init_db
+from extensions import limiter
+
 from routes.auth_routes import auth_bp
+from routes.ml_routes import ml_bp
 from routes.mood_routes import mood_bp
 from routes.spotify_oauth import spotify_oauth_bp
+from routes.spotify_routes import spotify_bp
 
-load_dotenv()
 
-def create_app():
+def _configure_logging(app):
+    level = logging.DEBUG if app.config.get("DEBUG") else logging.INFO
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+    )
+    app.logger.setLevel(level)
+
+
+def create_app(test_config=None):
     app = Flask(__name__)
 
-    CORS(app,
-        resources={r"/*": {"origins": ["https://vibetrackk.vercel.app","http://127.0.0.1:3000", "http://localhost:3000"]}},
+    loaded_config = build_config(overrides=test_config)
+    app.config.update(loaded_config)
+
+    if app.config.get("APP_ENV") in {"staging", "production"}:
+        # Trust a single reverse proxy hop (e.g. Render) so client IP and HTTPS scheme are accurate.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    _configure_logging(app)
+
+    CORS(
+        app,
+        resources={r"/*": {"origins": app.config["ALLOWED_ORIGINS"]}},
         supports_credentials=True,
         allow_headers=["Content-Type", "Authorization"],
         expose_headers=["Content-Type"],
-        methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"]
-        )
+        methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    )
 
-    app.config['SECRET_KEY'] = os.getenv('FLASK_SECRET_KEY', 'dev-secret-change-in-production')
-    app.config['SESSION_TYPE'] = 'filesystem'
-    app.config['SESSION_FILE_DIR'] = './flask_session'
-    
-    app.config['SESSION_COOKIE_NAME'] = 'vibetrack_session'
-    app.config['SESSION_COOKIE_HTTPONLY'] = True
-    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-    app.config['SESSION_COOKIE_SECURE'] = False
-    app.config['SESSION_COOKIE_DOMAIN'] = None  
-    app.config['SESSION_COOKIE_PATH'] = '/'
-    app.config['SESSION_PERMANENT'] = True
-    app.config['PERMANENT_SESSION_LIFETIME'] = 3600
+    init_db(app)
 
-    Session(app)
-
-    app.config['MYSQL_HOST'] = os.getenv('MYSQL_HOST', 'localhost')
-    app.config['MYSQL_USER'] = os.getenv('MYSQL_USER', 'root')
-    app.config['MYSQL_PASSWORD'] = os.getenv('MYSQL_PASSWORD', '')
-    app.config['MYSQL_DB'] = os.getenv('MYSQL_DB', 'vibetrack_db')
-    app.config['MYSQL_PORT'] = int(os.getenv('MYSQL_PORT', 3306))
-
-    mysql = MySQL(app)
-    app.config['MYSQL'] = mysql
-
-    app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'dev-jwt-secret-change-in-production')
-    app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(days=7)
     JWTManager(app)
 
-    app.config['MAIL_SERVER'] = 'smtp.gmail.com'
-    app.config['MAIL_PORT'] = 587
-    app.config['MAIL_USE_TLS'] = True
-    app.config['MAIL_USERNAME'] = os.getenv('MAIL_USERNAME')
-    app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
-    app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_USERNAME')
+    limiter.init_app(app)
 
-    mail = Mail()
-    mail.init_app(app)
+    @app.after_request
+    def set_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
 
-    app.config["MAIL_INSTANCE"] = mail
+    @app.errorhandler(404)
+    def handle_not_found(_error):
+        return jsonify({"error": "Resource not found"}), 404
+
+    @app.errorhandler(405)
+    def handle_method_not_allowed(_error):
+        return jsonify({"error": "Method not allowed"}), 405
+
+    @app.errorhandler(413)
+    def handle_payload_too_large(_error):
+        return jsonify({"error": "Request payload too large"}), 413
+
+    @app.errorhandler(429)
+    def handle_rate_limit_exceeded(_error):
+        return jsonify({"error": "Too many requests. Please try again later."}), 429
+
+    @app.errorhandler(500)
+    def handle_internal_error(error):
+        app.logger.exception("Unhandled server error: %s", error)
+        return jsonify({"error": "Internal server error"}), 500
 
     @app.route("/")
     def home():
         return {"message": "Server running"}, 200
+
+    @app.route("/health")
+    def health():
+        return jsonify({"status": "ok"}), 200
+
+    @app.route("/ready")
+    def ready():
+        try:
+            with get_cursor() as (_conn, cursor):
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+            return jsonify({"status": "ready", "database": "ok"}), 200
+        except Exception as exc:
+            app.logger.warning("Readiness check failed: %s", type(exc).__name__)
+            return jsonify({"status": "not_ready", "database": "unavailable"}), 503
 
     app.register_blueprint(ml_bp, url_prefix="/api")
     app.register_blueprint(spotify_bp, url_prefix="/api")
@@ -78,15 +107,22 @@ def create_app():
     app.register_blueprint(mood_bp, url_prefix="/api/mood")
     app.register_blueprint(spotify_oauth_bp, url_prefix="/api")
 
-
-    @app.route('/uploads/<path:filename>')
+    @app.route("/uploads/<path:filename>")
     def serve_upload(filename):
-        upload_dir = os.path.join(os.getcwd(), "uploads")
-        return send_from_directory(upload_dir, filename)
+        # Local disk uploads are disabled in staging/production (photos live on Cloudinary).
+        if app.config.get("APP_ENV") in {"staging", "production"}:
+            return jsonify({"error": "Resource not found"}), 404
+        safe_name = os.path.basename(filename)
+        if not safe_name or safe_name != filename:
+            return jsonify({"error": "Resource not found"}), 404
+        upload_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads")
+        return send_from_directory(upload_dir, safe_name)
 
     return app
+
 
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.getenv("PORT", "5000"))
+    app.run(host="0.0.0.0", port=port, debug=app.config["DEBUG"])

@@ -1,0 +1,361 @@
+{
+  "evaluation": "one_time_final_official_test_set",
+  "model_path": "ml\\experiments\\converted\\best_emotion_model_e3_tf220.h5",
+  "model_size_bytes": 1481984,
+  "params": 356743,
+  "tf_version": "2.20.0",
+  "labels": [
+    "angry",
+    "disgust",
+    "fear",
+    "happy",
+    "neutral",
+    "sad",
+    "surprise"
+  ],
+  "hashes_verified_unchanged": {
+    "e3_tf220": "B4C9E4EAD8C4E279ADC7EEA0A1878A0C724ED0B71ACCD2C6160AA85E6CC60ED7",
+    "source_e3": "6B0F8FB4A0E9BE8F65320973A4D19BA3CC493A2C62911E6AA413B7315F3861FE",
+    "prod_ml": "58DAB4D9F8F3C31C90E51C7E0C32ABE9AF163BC0AAB13660C99CCBA1C7A5FBF9",
+    "prod_backend": "58DAB4D9F8F3C31C90E51C7E0C32ABE9AF163BC0AAB13660C99CCBA1C7A5FBF9"
+  },
+  "load_time_s": 0.153,
+  "cold_first_inference_ms": 63.58,
+  "warm_latency_ms_avg_20": 61.9,
+  "warm_latency_ms_min": 53.03,
+  "warm_latency_ms_max": 83.97,
+  "dedup_info": {
+    "test_full_count": 7178,
+    "test_dedup_count": 6646,
+    "removed_overlap_with_train": 481,
+    "removed_intra_test_duplicates": 51
+  },
+  "e0_official_test_ref": {
+    "accuracy": 0.5451,
+    "loss_unsmoothed_ce": 1.7694,
+    "macro_f1": 0.5128,
+    "per_class_f1": {
+      "angry": 0.4326,
+      "disgust": 0.4217,
+      "fear": 0.3576,
+      "happy": 0.7611,
+      "neutral": 0.5011,
+      "sad": 0.4117,
+      "surprise": 0.7036
+    },
+    "per_class_precision": {
+      "angry": 0.4575,
+      "disgust": 0.6364,
+      "fear": 0.3512,
+      "happy": 0.7364,
+      "neutral": 0.468,
+      "sad": 0.4373,
+      "surprise": 0.729
+    },
+    "per_class_recall": {
+      "angry": 0.4102,
+      "disgust": 0.3153,
+      "fear": 0.3643,
+      "happy": 0.7875,
+      "neutral": 0.5393,
+      "sad": 0.3889,
+      "surprise": 0.6799
+    }
+  },
+  "e3_official_test": {
+    "n": 7178,
+    "accuracy": 0.6056,
+    "loss_unsmoothed_ce": 1.0574,
+    "macro_precision": 0.5816,
+    "macro_recall": 0.5625,
+    "macro_f1": 0.5676,
+    "weighted_f1": 0.602,
+    "per_class": {
+      "angry": {
+        "precision": 0.5174,
+        "recall": 0.5271,
+        "f1": 0.5222,
+        "support": 958,
+        "predicted_count": 976
+      },
+      "disgust": {
+        "precision": 0.5357,
+        "recall": 0.4054,
+        "f1": 0.4615,
+        "support": 111,
+        "predicted_count": 84
+      },
+      "fear": {
+        "precision": 0.429,
+        "recall": 0.292,
+        "f1": 0.3475,
+        "support": 1024,
+        "predicted_count": 697
+      },
+      "happy": {
+        "precision": 0.848,
+        "recall": 0.8207,
+        "f1": 0.8341,
+        "support": 1774,
+        "predicted_count": 1717
+      },
+      "neutral": {
+        "precision": 0.5192,
+        "recall": 0.6577,
+        "f1": 0.5803,
+        "support": 1233,
+        "predicted_count": 1562
+      },
+      "sad": {
+        "precision": 0.4621,
+        "recall": 0.4932,
+        "f1": 0.4771,
+        "support": 1247,
+        "predicted_count": 1331
+      },
+      "surprise": {
+        "precision": 0.7596,
+        "recall": 0.7413,
+        "f1": 0.7503,
+        "support": 831,
+        "predicted_count": 811
+      }
+    },
+    "prediction_distribution": {
+      "angry": 976,
+      "disgust": 84,
+      "fear": 697,
+      "happy": 1717,
+      "neutral": 1562,
+      "sad": 1331,
+      "surprise": 811
+    },
+    "confusion_matrix": [
+      [
+        505,
+        13,
+        85,
+        38,
+        144,
+        153,
+        20
+      ],
+      [
+        41,
+        45,
+        4,
+        2,
+        4,
+        14,
+        1
+      ],
+      [
+        153,
+        12,
+        299,
+        37,
+        155,
+        262,
+        106
+      ],
+      [
+        49,
+        0,
+        57,
+        1456,
+        111,
+        65,
+        36
+      ],
+      [
+        70,
+        3,
+        54,
+        74,
+        811,
+        207,
+        14
+      ],
+      [
+        133,
+        8,
+        93,
+        74,
+        306,
+        615,
+        18
+      ],
+      [
+        25,
+        3,
+        105,
+        36,
+        31,
+        15,
+        616
+      ]
+    ],
+    "calibration": {
+      "mean_conf_correct": 0.6934,
+      "mean_conf_wrong": 0.4663,
+      "pct_wrong_conf_gt_080": 5.72,
+      "pct_wrong_conf_gt_090": 2.65
+    },
+    "softmax_max_sum_err": 2.384185791015625e-07
+  },
+  "e3_dedup_test_audit": {
+    "n": 6646,
+    "accuracy": 0.5946,
+    "loss_unsmoothed_ce": 1.0842,
+    "macro_precision": 0.5532,
+    "macro_recall": 0.5396,
+    "macro_f1": 0.5422,
+    "weighted_f1": 0.5903,
+    "per_class": {
+      "angry": {
+        "precision": 0.5016,
+        "recall": 0.5112,
+        "f1": 0.5064,
+        "support": 894,
+        "predicted_count": 911
+      },
+      "disgust": {
+        "precision": 0.4154,
+        "recall": 0.3214,
+        "f1": 0.3624,
+        "support": 84,
+        "predicted_count": 65
+      },
+      "fear": {
+        "precision": 0.4196,
+        "recall": 0.278,
+        "f1": 0.3344,
+        "support": 939,
+        "predicted_count": 622
+      },
+      "happy": {
+        "precision": 0.8479,
+        "recall": 0.8179,
+        "f1": 0.8326,
+        "support": 1724,
+        "predicted_count": 1663
+      },
+      "neutral": {
+        "precision": 0.5153,
+        "recall": 0.6521,
+        "f1": 0.5757,
+        "support": 1190,
+        "predicted_count": 1506
+      },
+      "sad": {
+        "precision": 0.4646,
+        "recall": 0.4892,
+        "f1": 0.4766,
+        "support": 1206,
+        "predicted_count": 1270
+      },
+      "surprise": {
+        "precision": 0.7077,
+        "recall": 0.7077,
+        "f1": 0.7077,
+        "support": 609,
+        "predicted_count": 609
+      }
+    },
+    "prediction_distribution": {
+      "angry": 911,
+      "disgust": 65,
+      "fear": 622,
+      "happy": 1663,
+      "neutral": 1506,
+      "sad": 1270,
+      "surprise": 609
+    },
+    "confusion_matrix": [
+      [
+        457,
+        13,
+        78,
+        38,
+        142,
+        147,
+        19
+      ],
+      [
+        34,
+        27,
+        4,
+        2,
+        4,
+        12,
+        1
+      ],
+      [
+        147,
+        12,
+        261,
+        35,
+        152,
+        239,
+        93
+      ],
+      [
+        49,
+        0,
+        57,
+        1410,
+        110,
+        65,
+        33
+      ],
+      [
+        70,
+        3,
+        52,
+        73,
+        776,
+        202,
+        14
+      ],
+      [
+        131,
+        7,
+        90,
+        74,
+        296,
+        590,
+        18
+      ],
+      [
+        23,
+        3,
+        80,
+        31,
+        26,
+        15,
+        431
+      ]
+    ],
+    "calibration": {
+      "mean_conf_correct": 0.6868,
+      "mean_conf_wrong": 0.4657,
+      "pct_wrong_conf_gt_080": 5.64,
+      "pct_wrong_conf_gt_090": 2.6
+    },
+    "softmax_max_sum_err": 2.384185791015625e-07
+  },
+  "deltas_e3_minus_e0_official": {
+    "accuracy_pp": 6.05,
+    "loss_unsmoothed_ce": -0.712,
+    "macro_f1": 0.0548,
+    "per_class_f1": {
+      "angry": 0.0896,
+      "disgust": 0.0398,
+      "fear": -0.0101,
+      "happy": 0.073,
+      "neutral": 0.0792,
+      "sad": 0.0654,
+      "surprise": 0.0467
+    }
+  }
+}

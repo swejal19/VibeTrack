@@ -111,7 +111,7 @@
 
 .vibe-track-page .vibe-bottom {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 22px;
   width: 100%;
   margin: 10px 0 20px 0;
@@ -125,21 +125,14 @@
   box-shadow: 0 8px 18px rgba(6,6,20,0.27);
   backdrop-filter: blur(6px);
   height: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .vibe-track-page .song-wrapper {
   position: relative;
-}
-
-.vibe-track-page .song-wrapper .like-btn {
-  position: absolute;
-  right: 8px;
-  top: 20px;
-  border: none;
-  background: rgba(255,255,255,0.08);
-  border-radius: 8px;
-  padding: 6px 9px;
-  cursor: pointer;
+  min-width: 0;
 }
 
 .vibe-track-page .vibe-error {
@@ -152,7 +145,7 @@
 
 @media (max-width: 900px) {
   .vibe-track-page .vibe-bottom {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .vibe-track-page .vibe-halo {
     display: none;
@@ -160,10 +153,25 @@
 }
 
 @media (max-width: 600px) {
+  .vibe-track-page .vibe-container {
+    padding: 10px 12px 80px;
+  }
   .vibe-track-page .vibe-title {
-    font-size: 1.6rem;
+    font-size: 1.35rem;
   }
   .vibe-track-page .webcam-card {
-    padding: 18px;
+    padding: 16px;
+  }
+  .vibe-track-page .vibe-card {
+    padding: 14px;
+  }
+}
+
+@media (max-width: 360px) {
+  .vibe-track-page .vibe-container {
+    padding: 8px 8px 72px;
+  }
+  .vibe-track-page .vibe-card {
+    padding: 12px;
   }
 }

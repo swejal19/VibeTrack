@@ -1,28 +1,18 @@
-
 import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 export default function ProtectedRoute({ children }) {
-  const token = localStorage.getItem("token");
-  const user = localStorage.getItem("user");
+  const { isAuthenticated, isInitialized } = useAuth();
   const location = useLocation();
 
-  if (!token || !user) {
+  if (!isInitialized) {
+    return null;
+  }
+
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  let parsedUser = null;
-
-  try {
-    parsedUser = JSON.parse(user);
-  } catch (err) {
-    localStorage.clear();
-    return <Navigate to="/login" replace />;
-  }
-
-  if (!parsedUser.id || isNaN(parsedUser.id)) {
-    localStorage.clear();
-    return <Navigate to="/login" replace />;
-  }
   return children;
 }

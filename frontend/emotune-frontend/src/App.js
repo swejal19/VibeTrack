@@ -1,9 +1,10 @@
 
 import React, { useEffect, lazy, Suspense } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import "./App.css";
 
 import ProtectedRoute from "./components/ProtectedRoute";
+import { useAuth } from "./context/AuthContext";
 
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -52,6 +53,13 @@ function AppWrapper() {
   );
 }
 
+const PublicOnlyRoute = ({ children }) => {
+  const { isAuthenticated, isInitialized } = useAuth();
+  if (!isInitialized) return null;
+  if (isAuthenticated) return <Navigate to="/vibetrack" replace />;
+  return children;
+};
+
 function App() {
 
   useEffect(() => {
@@ -64,8 +72,22 @@ function App() {
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignupPage />} />
+            <Route
+              path="/login"
+              element={
+                <PublicOnlyRoute>
+                  <LoginPage />
+                </PublicOnlyRoute>
+              }
+            />
+            <Route
+              path="/signup"
+              element={
+                <PublicOnlyRoute>
+                  <SignupPage />
+                </PublicOnlyRoute>
+              }
+            />
 
             <Route
               path="/vibetrack"

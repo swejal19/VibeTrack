@@ -33,7 +33,7 @@ const Footer = () => {
           <ul>
             <li>Emotion Detection</li>
             <li>Smart Playlists</li>
-            <li>Spotify Integration</li>
+            <li>Music Previews</li>
           </ul>
         </div>
 

@@ -12,12 +12,13 @@ import {
   API_URL,
   resolvePhotoUrl,
 } from "../api/backend";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
+import Header from "../components/Header";
 import MoodCharts from "../components/MoodCharts";
+import { useAuth } from "../context/AuthContext";
 
 function ProfilePage() {
   const [user, setUser] = useState({ name: "", email: "" });
-  const [spotifyInfo, setSpotifyInfo] = useState(null); 
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [profileImage, setProfileImage] = useState("");
@@ -48,26 +49,7 @@ function ProfilePage() {
 
   const navigate = useNavigate();
   const location = useLocation();
-
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const spotifyStatus = params.get("spotify");
-    if (!spotifyStatus) return;
-
-    const statusMessages = {
-      connected: ["Spotify connected successfully!", "success"],
-      cancelled: ["Spotify connection was cancelled.", "error"],
-      invalid_state: ["Spotify login expired or was invalid. Please try again.", "error"],
-      error: ["Failed to connect Spotify. Please try again.", "error"],
-    };
-
-    const match = statusMessages[spotifyStatus];
-    if (match) {
-      setMessage(match[0]);
-      setMessageType(match[1]);
-    }
-    navigate("/profile", { replace: true });
-  }, [location.search, navigate]);
+  const { token, user: authUser, clearAuth, updateUser } = useAuth();
 
   useEffect(() => {
     if (!message) return;
@@ -111,14 +93,7 @@ function ProfilePage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) navigate("/login", { replace: true });
-  }, [navigate]);
-
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    const storedUser = JSON.parse(localStorage.getItem("user"));
-    if (!token || !storedUser) return;
+    if (!token || !authUser) return;
 
     const fetchUser = async () => {
       try {
@@ -131,10 +106,9 @@ function ProfilePage() {
         setUser(data);
       } catch (err) {
         console.error("Error fetching profile:", err);
-        if (err.status === 401 || err.status === 403) {
-          localStorage.removeItem("token");
-          localStorage.removeItem("user");
-          navigate("/login", { replace: true });
+        if (err.status === 401 || err.status === 403 || err.status === 422) {
+          clearAuth();
+          navigate("/login", { replace: true, state: { from: location } });
         } else {
           setMessage("Could not load profile. Please refresh.");
           setMessageType("error");
@@ -174,48 +148,19 @@ function ProfilePage() {
       setSummaryData(data);
     };
 
-    const fetchSpotifyInfo = async () => {
-      try {
-        const res = await fetch(`${API_URL}/api/spotify/me`, {
-          credentials: "include",
-          headers: { Authorization: `Bearer ${token}` },
-        });
-
-        if (!res.ok) {
-          setSpotifyInfo(null);
-          return;
-        }
-
-        const data = await res.json();
-
-        if (data.connected) {
-          setSpotifyInfo({
-            image: data.image,
-            name: data.display_name,
-          });
-        } else {
-          setSpotifyInfo(null);
-        }
-      } catch (err) {
-        setSpotifyInfo(null);
-        console.warn("Spotify info fetch failed:", err);
-      }
-    };
-
     fetchUser();
     fetchLikedSongs();
     loadMoodHistory();
     loadAnalytics();
     loadSummary();
-    fetchSpotifyInfo(); 
-  }, [navigate]);
+  }, [token, authUser, clearAuth, navigate, location]);
 
-  const handleRemoveSong = async (songId) => {
+  const handleRemoveSong = async (trackId) => {
     const token = localStorage.getItem("token");
 
     try {
       const res = await fetch(
-        `${API_URL}/api/liked-songs/${songId}`,
+        `${API_URL}/api/liked-songs/${encodeURIComponent(trackId)}`,
         {
           method: "DELETE",
           credentials: "include",
@@ -226,7 +171,7 @@ function ProfilePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
-      setLikedSongs((prev) => prev.filter((s) => s.song_id !== songId));
+      setLikedSongs((prev) => prev.filter((s) => s.track_id !== trackId));
     } catch (err) {
       console.error("Remove error:", err);
       setMessage("Failed to remove song");
@@ -261,10 +206,7 @@ function ProfilePage() {
 
       setPreviewImage(fullImageUrl);
       setUser((prev) => ({ ...prev, profile_photo: fullImageUrl }));
-      localStorage.setItem(
-        "user",
-        JSON.stringify({ ...user, profile_photo: fullImageUrl })
-      );
+      updateUser({ ...user, profile_photo: fullImageUrl });
 
       setMessage("Profile photo updated!");
       setMessageType("success");
@@ -309,7 +251,8 @@ function ProfilePage() {
     if (!token) {
       setMessage("Session expired. Please login again.");
       setMessageType("error");
-      setTimeout(() => navigate("/login"), 2000);
+      clearAuth();
+      navigate("/login", { replace: true, state: { from: location } });
       return;
     }
 
@@ -342,10 +285,9 @@ function ProfilePage() {
 
         setPreviewImage(fullImageUrl);
         setUser((prev) => ({ ...prev, profile_photo: fullImageUrl }));
-        localStorage.setItem(
-          "user",
-          JSON.stringify({ ...user, profile_photo: fullImageUrl })
-        );
+        updateUser({ ...user, profile_photo: fullImageUrl });
+      } else {
+        updateUser({ ...user, name: user.name.trim() });
       }
 
       setProfileImage(null);
@@ -385,22 +327,14 @@ function ProfilePage() {
 
 
   return (
-    <div className="gs-profile-page">
-      {/* TOP BAR */}
-      <header className="gs-topbar">
-        <h2>My Profile</h2>
-        <button
-          className="gs-logout"
-          onClick={() => {
-            localStorage.clear();
-            navigate("/login");
-          }}
-        >
-          Logout
-        </button>
-      </header>
+    <div className="gs-profile-wrapper">
+      <Header />
+      <div className="gs-profile-page">
+        <div className="gs-page-heading">
+          <h2>My Profile</h2>
+        </div>
 
-      {/* MAIN GRID */}
+        {/* MAIN GRID */}
       <div className="gs-grid">
         {/* LEFT PROFILE CARD */}
         <div className="gs-card gs-profile-card">
@@ -424,43 +358,6 @@ function ProfilePage() {
 
           <h3 className="gs-username">{user.name}</h3>
           <p className="gs-user-email">{user.email}</p>
-
-          {/* Spotify Profile */}
-          {spotifyInfo && (
-            <div className="spotify-profile-box">
-              <img
-                src={
-                  spotifyInfo.image
-                    ? spotifyInfo.image
-                    : "/default-spotify.png"   
-                }
-                alt="Spotify Avatar"
-                className="spotify-avatar"
-              />
-              <p className="spotify-name">{spotifyInfo.name}</p>
-              <button
-                className="spotify-disconnect-btn"
-                onClick={async () => {
-                  const token = localStorage.getItem("token");
-
-                  await fetch(`${API_URL}/api/spotify/disconnect`, {
-                    method: "POST",
-                    credentials: "include",
-                    headers: {
-                      Authorization: `Bearer ${token}`,
-                    },
-                  });
-
-                  setSpotifyInfo(null);
-                  setMessage("Spotify disconnected");
-                  setMessageType("success");
-                }}
-              >
-                Disconnect Spotify
-              </button>
-            </div>
-          )}
-
 
           <div className="gs-stats">
             <div>
@@ -525,18 +422,36 @@ function ProfilePage() {
             <p className="gs-muted">You haven't liked any songs yet.</p>
           ) : (
             <div className="gs-liked-grid">
-              {likedSongs.map((s, index) => (
-                <div key={index} className="gs-song-card">
+              {likedSongs.map((s) => (
+                <div key={s.track_id} className="gs-song-card">
                   <div>
-                    <div className="gs-track-name">{s.song_name}</div>
+                    <div className="gs-track-name">
+                      {s.track_name}
+                      {s.artist_name && (
+                        <span className="song-source-tag">{s.artist_name}</span>
+                      )}
+                    </div>
                     <div className="gs-track-date">
                       Liked on {s.liked_at}
+                      {s.track_url && (
+                        <>
+                          {" · "}
+                          <a
+                            href={s.track_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ color: "#b79cff", textDecoration: "none" }}
+                          >
+                            Open
+                          </a>
+                        </>
+                      )}
                     </div>
                   </div>
                   <button
                     className="gs-remove"
                     data-tip="Remove"
-                    onClick={() => handleRemoveSong(s.song_id)}
+                    onClick={() => handleRemoveSong(s.track_id)}
                   >
                     ✖
                   </button>
@@ -608,6 +523,7 @@ function ProfilePage() {
           {message}
         </div>
       )}
+      </div>
     </div>
   );
 }

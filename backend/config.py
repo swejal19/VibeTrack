@@ -159,10 +159,9 @@ def build_config(overrides=None):
         "BREVO_API_KEY": os.getenv("BREVO_API_KEY", ""),
         "BREVO_SENDER_EMAIL": os.getenv("BREVO_SENDER_EMAIL", ""),
         "BREVO_SENDER_NAME": os.getenv("BREVO_SENDER_NAME", "VibeTrack"),
-        # Spotify API (hardened in Phase 5)
-        "SPOTIFY_CLIENT_ID": os.getenv("SPOTIFY_CLIENT_ID", ""),
-        "SPOTIFY_CLIENT_SECRET": os.getenv("SPOTIFY_CLIENT_SECRET", ""),
-        "SPOTIFY_REDIRECT_URI": os.getenv("SPOTIFY_REDIRECT_URI", ""),
+        # Music recommendations (Apple iTunes Search API — no API key required)
+        "ITUNES_COUNTRY": os.getenv("ITUNES_COUNTRY", "US").strip().upper() or "US",
+        "ITUNES_SEARCH_LIMIT": int(os.getenv("ITUNES_SEARCH_LIMIT", "18")),
     }
 
     if overrides:
@@ -228,14 +227,6 @@ def validate_config(config, is_strict, is_production):
                 errors.append("ALLOWED_ORIGINS must not contain wildcard '*'")
             elif is_production and _is_localhost_origin(origin):
                 errors.append(f"ALLOWED_ORIGINS must not include localhost origin in production: {origin}")
-
-    if is_production:
-        for key in ("SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "SPOTIFY_REDIRECT_URI"):
-            if _is_missing_or_placeholder(config.get(key)):
-                errors.append(f"{key} is required in production")
-        redirect_uri = config.get("SPOTIFY_REDIRECT_URI", "")
-        if redirect_uri and not _is_https_url(redirect_uri):
-            errors.append("SPOTIFY_REDIRECT_URI must be a valid https:// URL in production")
 
     if errors:
         joined = "\n  - ".join(errors)

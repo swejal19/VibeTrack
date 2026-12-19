@@ -8,6 +8,7 @@ import {
 
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import { useAuth } from "../context/AuthContext";
 import "./LandingPage.css";
 
 import gsap from "gsap";
@@ -26,6 +27,7 @@ const features = [
 
 const LandingPage = ({ theme, toggleTheme }) => {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const sectionsRef = useRef([]);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -107,11 +109,9 @@ const startAutoplay = useCallback(() => {
       });
 
       const glow = document.querySelector(".cursor-glow");
-      const dot = document.querySelector(".cursor-dot");
 
       const handleCursorMove = (e) => {
         if (glow) glow.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
-        if (dot) dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
       };
 
       window.addEventListener("mousemove", handleCursorMove);
@@ -150,7 +150,6 @@ const startAutoplay = useCallback(() => {
   return (
     <div className="landing-wrapper">
       <div className="cursor-glow"></div>
-      <div className="cursor-dot"></div>
       <Header />
       
       <section className="hero-centered">
@@ -176,7 +175,10 @@ const startAutoplay = useCallback(() => {
             </p>
 
             <div className="cta-wrapper">
-              <button className="hero-cta" onClick={() => navigate("/login")}>
+              <button
+                className="hero-cta"
+                onClick={() => navigate(isAuthenticated ? "/vibetrack" : "/login")}
+              >
                 Let's Start</button>
               <div className="emoji-1">😊
               </div>

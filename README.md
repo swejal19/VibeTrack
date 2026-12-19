@@ -1,17 +1,17 @@
 # 🎵 VibeTrack: AI-Based Emotion-Detection Music Recommender System
 
-> A full-stack web application that detects your emotions via webcam or photo upload and curates mood-matched Spotify music recommendations with mood analytics and cloud persistence.
+> A full-stack web application that detects your emotions via webcam or photo upload and recommends mood-matched songs using the **Apple iTunes Search API**, with in-app 30-second audio previews, mood analytics, and cloud persistence.
 
 ## 🌟 Overview
 
-**VibeTrack** combines facial emotion recognition (CNN + OpenCV) with personalized Spotify discovery, user authentication, mood tracking, and cloud-backed storage.
+**VibeTrack** combines facial emotion recognition (CNN + OpenCV) with zero-auth music discovery powered by Apple's iTunes Search API, user authentication, mood tracking, and cloud-backed storage.
 
 ### Key Highlights
 
 - **Emotion Detection**: Captures facial expressions through a webcam or uploaded photo and classifies 7 emotions — Angry, Disgust, Fear, Happy, Neutral, Sad, and Surprise.
-- **Smart Music Curation**: Recommends Spotify tracks matched to your detected emotion and selected language (including English, Hindi, Punjabi, Spanish, Tamil, and Korean).
-- **Mood Tracking & Analytics**: Stores mood history in TiDB Cloud Starter (MySQL 8-compatible) with UTC consistency, pagination, streaks, and Chart.js visualizations.
-- **Cloud-Ready Stack**: TiDB Cloud Starter (TLS), Cloudinary profile photos, Brevo transactional emails (HTTPS API), DB-backed single-use Spotify OAuth state (no Redis required), and rate-limited authentication.
+- **Music Recommendations (Apple iTunes Search API)**: Recommends mood- and language-matched tracks (English, Hindi, Punjabi, Spanish, Tamil, Korean) with album artwork, 30-second playable previews when available, and direct Apple Music links — **no Spotify account or API key required**.
+- **Mood Tracking & Analytics**: Stores mood history and liked songs in TiDB Cloud Starter (MySQL 8-compatible) with UTC consistency, pagination, streaks, and Chart.js visualizations.
+- **Cloud-Ready Stack**: TiDB Cloud Starter (TLS), Cloudinary profile photos, Brevo transactional emails (HTTPS API), and rate-limited authentication.
 
 ## 🛠️ Tech Stack
 
@@ -32,7 +32,7 @@
 - **PyMySQL + certifi** — Pure-Python TLS-encrypted connection to **TiDB Cloud Starter** (MySQL 8-compatible)
 - **Cloudinary + Pillow** — Validated, CDN-backed profile photo storage
 - **Brevo HTTPS API** — Transactional password-reset emails (works on hosts blocking SMTP ports)
-- **Spotify Web API** — DB-backed single-use OAuth (`oauth_states`) and track search
+- **Apple iTunes Search API** — No-auth music search with bounded 15-minute in-memory TTL cache
 
 ### Machine Learning
 
@@ -64,16 +64,15 @@ VibeTrack/
 │   │   ├── auth_routes.py              # Signup, login, profile, password change/reset, refresh
 │   │   ├── ml_routes.py                # Validated /api/detect-emotion wrapper around CNN model
 │   │   ├── mood_routes.py              # Mood history (paginated), analytics, summary/streak
-│   │   ├── spotify_oauth.py            # DB-backed OAuth init/callback, profile, disconnect
-│   │   └── spotify_routes.py           # Emotion + language search & liked songs CRUD
+│   │   └── music_routes.py             # iTunes recommendations & liked songs CRUD
 │   │
 │   ├── services/
 │   │   ├── cloudinary_service.py       # Image validation, Cloudinary upload & cleanup
-│   │   └── email_service.py            # Brevo HTTPS transactional email client
+│   │   ├── email_service.py            # Brevo HTTPS transactional email client
+│   │   └── itunes_service.py           # iTunes Search API client, normalization & TTL cache
 │   │
 │   ├── ml/
-│   │   ├── emotion_model.py            # Model loading (local/HF) and inference (untouched)
-│   │   └── spotify.py                  # Legacy unused Spotify client-credentials helper
+│   │   └── emotion_model.py            # Model loading (local/HF) and inference (untouched)
 │   │
 │   ├── scripts/
 │   │   └── verify_schema.py            # Read-only TiDB Cloud / MySQL schema & data verifier
@@ -82,15 +81,17 @@ VibeTrack/
 │       ├── _test_helpers.py
 │       ├── test_config_and_health.py
 │       ├── test_auth_and_cloudinary.py
-│       └── test_spotify_and_ml.py
+│       └── test_music_and_ml.py
 │
 ├── frontend/emotune-frontend/
 │   ├── vercel.json                     # SPA rewrite rules for deep links
 │   ├── package.json
 │   ├── .env.example                    # Safe frontend env template
 │   ├── public/
+│   │   └── default-album.png           # Fallback album artwork
 │   └── src/
 │       ├── api/backend.js              # Normalized API client & photo URL resolver
+│       ├── context/AuthContext.js      # Centralized auth state, safe redirects & cross-tab sync
 │       ├── components/                 # Header, Footer, WebcamFeed, MusicSection, MoodCharts, etc.
 │       ├── pages/                      # Landing, Login, Signup, Forgot/Reset, VibeTrack, Profile
 │       ├── App.js
@@ -108,12 +109,15 @@ VibeTrack/
 
 - [x] Facial emotion detection via webcam or photo upload (7 emotions)
 - [x] Server-side Base64 & image validation before inference (size, format, dimensions)
+- [x] Mood- and language-matched music recommendations via **Apple iTunes Search API** (no API key or login required)
+- [x] In-app 30-second song preview playback with graceful handling for missing previews/artwork
+- [x] Direct Apple Music track links and duplicate-safe liked songs storage (`itunes:<trackId>` with artist, album, artwork, nullable preview & track URL metadata)
+- [x] Centralized `AuthContext` with route- and auth-aware header navigation, safe login/logout redirects (`/` on logout, `/vibetrack` on login, preserved protected destinations), and cross-tab sync
+- [x] Responsive CSS Grid music recommendation cards (desktop, laptop, tablet, mobile, down to `320px`) with top-right Like and bottom-right Play/Apple Music controls
 - [x] User registration, login, profile editing, password change & reset (non-enumerating, hashed single-use tokens)
 - [x] Brevo HTTPS transactional password-reset emails
 - [x] Cloudinary profile photo upload with server-side validation and cleanup on replacement
 - [x] Rate-limited auth & password-reset endpoints (`429` JSON response)
-- [x] DB-backed single-use Spotify OAuth (`POST /api/spotify/init` — no JWT in URL, no Redis)
-- [x] Spotify recommendations by emotion & language + liked songs CRUD (duplicate-safe)
 - [x] Mood history (UTC-consistent, paginated), weekly analytics charts & streak summary
 - [x] Health & readiness endpoints (`GET /health`, `GET /ready`) and fail-fast production config
 - [x] Automated backend/frontend tests, strict production build, and GitHub Actions CI
@@ -127,7 +131,6 @@ VibeTrack/
 - **TiDB Cloud Starter** cluster (or local MySQL 8.0)
 - **Cloudinary** account (profile photos)
 - **Brevo** account with a verified sender email (password-reset emails)
-- **Spotify Developer** application
 
 ### 1. Clone the Repository
 
@@ -178,10 +181,9 @@ MYSQL_DB=vibetrack_db
 MYSQL_SSL_ENABLED=True
 MYSQL_SSL_CA=
 
-# Spotify API (backend-only)
-SPOTIFY_CLIENT_ID=<your-client-id>
-SPOTIFY_CLIENT_SECRET=<your-client-secret>
-SPOTIFY_REDIRECT_URI=http://127.0.0.1:5000/api/callback/spotify
+# Music Recommendations (Apple iTunes Search API — no API key required)
+ITUNES_COUNTRY=US
+ITUNES_SEARCH_LIMIT=18
 
 # Cloudinary (profile photos — requires create + delete permissions)
 CLOUDINARY_CLOUD_NAME=<cloud-name>
@@ -199,7 +201,14 @@ BREVO_SENDER_NAME=VibeTrack
 
 ### 4. Verify Database Schema
 
-Your TiDB Cloud / MySQL database requires `users` (including `profile_photo_public_id`), `liked_songs` (with `UNIQUE(user_id, song_id)`), `mood_history`, and `oauth_states`. Verify connectivity and schema with:
+Your TiDB Cloud / MySQL database requires:
+- `users` (including `profile_photo_public_id`; no Spotify token columns required)
+- `liked_songs` (`track_id`, `track_name`, `artist_name`, `album_name`, `artwork_url`, nullable `preview_url`, `track_url`, `liked_at`, and `UNIQUE(user_id, track_id)`)
+- `mood_history`
+
+(`oauth_states` and `users.spotify_*` have been removed after migrating off Spotify.)
+
+Verify connectivity and schema with:
 
 ```bash
 cd backend
@@ -262,13 +271,11 @@ Runs at `http://localhost:3000`.
   - Build command: `pip install -r requirements.txt`
   - Start command (`backend/Procfile`): `gunicorn app:app --workers 1 --threads 2 --timeout 120 --bind 0.0.0.0:$PORT --access-logfile - --error-logfile -`
   - Use **`--workers 1`** on 512 MB RAM plans (TensorFlow + CNN peak RSS measured locally at ~325 MB).
-  - Set `FLASK_ENV=production`, fresh 32+ char secrets, and `https://` values for `FRONTEND_URL`, `BACKEND_URL`, `ALLOWED_ORIGINS`, and `SPOTIFY_REDIRECT_URI`.
+  - Set `FLASK_ENV=production`, fresh 32+ char secrets, and `https://` values for `FRONTEND_URL`, `BACKEND_URL`, and `ALLOWED_ORIGINS`. No music API credentials needed!
 - **Frontend (Vercel)**:
   - Root directory: `frontend/emotune-frontend`
   - Set `REACT_APP_API_URL` to your deployed HTTPS backend URL and rebuild.
   - SPA deep-link rewrites are handled by `frontend/emotune-frontend/vercel.json`.
-- **Spotify Developer Dashboard**:
-  - Register your exact production HTTPS callback URL (`https://<backend>/api/callback/spotify`) and verify Development Mode user allowlist settings before launch.
 
 ## 🧠 ML Model Details
 
@@ -290,7 +297,6 @@ https://huggingface.co/Swejal/vibetrack-emotion-model
 - Non-enumerating password-reset responses and rate-limited auth endpoints (`Flask-Limiter`).
 - Raw webcam images are **not** persisted in `localStorage`.
 - Strict server-side image validation for both profile photo uploads (Cloudinary) and emotion detection inputs.
-- DB-backed single-use Spotify OAuth state with no JWTs in URL query strings.
 - Exact env-driven CORS origins, security response headers, and `MAX_CONTENT_LENGTH` request limits.
 - `.env`, uploads, session files, datasets, and `.h5` model weights are excluded from Git.
 

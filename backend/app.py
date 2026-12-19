@@ -14,8 +14,7 @@ from extensions import limiter
 from routes.auth_routes import auth_bp
 from routes.ml_routes import ml_bp
 from routes.mood_routes import mood_bp
-from routes.spotify_oauth import spotify_oauth_bp
-from routes.spotify_routes import spotify_bp
+from routes.music_routes import music_bp
 
 
 def _configure_logging(app):
@@ -102,10 +101,9 @@ def create_app(test_config=None):
             return jsonify({"status": "not_ready", "database": "unavailable"}), 503
 
     app.register_blueprint(ml_bp, url_prefix="/api")
-    app.register_blueprint(spotify_bp, url_prefix="/api")
+    app.register_blueprint(music_bp, url_prefix="/api")
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(mood_bp, url_prefix="/api/mood")
-    app.register_blueprint(spotify_oauth_bp, url_prefix="/api")
 
     @app.route("/uploads/<path:filename>")
     def serve_upload(filename):

@@ -28,9 +28,6 @@ VALID_PROD_CONFIG = {
     "CLOUDINARY_API_SECRET": "secret",
     "BREVO_API_KEY": "brevo-key",
     "BREVO_SENDER_EMAIL": "noreply@vibetrack.example",
-    "SPOTIFY_CLIENT_ID": "cid",
-    "SPOTIFY_CLIENT_SECRET": "csecret",
-    "SPOTIFY_REDIRECT_URI": "https://vibetrack-backend.onrender.com/api/callback/spotify",
 }
 
 
@@ -51,11 +48,10 @@ class ConfigAndHealthTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             build_config(overrides=bad_wild)
 
-    def test_production_rejects_insecure_spotify_redirect(self):
-        bad = dict(VALID_PROD_CONFIG, SPOTIFY_REDIRECT_URI="http://example.com/api/callback/spotify")
-        with self.assertRaises(RuntimeError) as ctx:
-            build_config(overrides=bad)
-        self.assertIn("SPOTIFY_REDIRECT_URI", str(ctx.exception))
+    def test_production_boots_without_spotify_env_vars(self):
+        cfg = build_config(overrides=VALID_PROD_CONFIG)
+        self.assertEqual(cfg["ITUNES_COUNTRY"], "US")
+        self.assertNotIn("SPOTIFY_CLIENT_ID", cfg)
 
     def test_tidb_cloud_auto_tls_kwargs(self):
         cfg = build_config(overrides=VALID_PROD_CONFIG)

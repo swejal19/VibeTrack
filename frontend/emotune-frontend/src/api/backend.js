@@ -9,7 +9,6 @@ if (!rawApiUrl && process.env.NODE_ENV !== "test") {
 
 export const API_URL = rawApiUrl.replace(/\/+$/, "");
 export const API_AUTH_URL = `${API_URL}/api/auth`;
-export const API_BASE = `${API_URL}/api`;
 
 const API_EMOTION_URL = `${API_URL}/api`;
 
@@ -103,8 +102,6 @@ export const loginUser = async (email, password) => {
     });
     const data = await safeParseJson(res);
     if (res.ok && data?.token) {
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
       return data;
     }
     return { error: data?.error || "Invalid credentials" };
@@ -275,49 +272,4 @@ export const getMoodSummary = async () => {
   return res.ok
     ? data || { streak: 0, dominant_mood: null, summary: "" }
     : { streak: 0, dominant_mood: null, summary: "" };
-};
-
-/* ------------------- SPOTIFY OAUTH ------------------- */
-
-export const initSpotifyOAuth = async () => {
-  const token = localStorage.getItem("token");
-  if (!token) return { error: "Not logged in" };
-
-  try {
-    const res = await fetch(`${API_BASE}/spotify/init`, {
-      method: "POST",
-      credentials: "include",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await safeParseJson(res);
-    if (!res.ok || !data?.auth_url) {
-      return { error: data?.error || "Failed to initialize Spotify login" };
-    }
-    return { authUrl: data.auth_url };
-  } catch (error) {
-    console.error("Spotify Init Error:", error);
-    return { error: "Server error" };
-  }
-};
-
-export const connectSpotify = async () => {
-  const result = await initSpotifyOAuth();
-  if (result.error) return result;
-  return result.authUrl;
-};
-
-export const getSpotifyProfile = async () => {
-  const token = localStorage.getItem("token");
-  if (!token) return null;
-
-  try {
-    const res = await fetch(`${API_BASE}/spotify/me`, {
-      credentials: "include",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return null;
-    return await safeParseJson(res);
-  } catch {
-    return null;
-  }
 };

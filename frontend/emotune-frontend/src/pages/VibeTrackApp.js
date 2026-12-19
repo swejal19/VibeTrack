@@ -1,6 +1,5 @@
 
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import MusicSection from "../components/MusicSection";
 import WebcamFeed from "../components/WebcamFeed";
 import EmotionDisplay from "../components/EmotionDisplay";
@@ -17,37 +16,26 @@ function VibeTrackApp() {
   const [image, setImage] = useState(null);
   const [error, setError] = useState(null);
 
-  const navigate = useNavigate();
-
-
   useEffect(() => {
-  const user = localStorage.getItem("user");
-  const token = localStorage.getItem("token");
+    if (sessionStorage.getItem("freshLogin")) {
+      setEmotion(null);
+      setImage(null);
 
-  if (!user || !token) {
-    navigate("/login", { replace: true });
-    return;
-  }
+      localStorage.removeItem("detectedEmotion");
+      localStorage.removeItem("detectedImage");
 
-  if (sessionStorage.getItem("freshLogin")) {
-    setEmotion(null);
-    setImage(null);
+      sessionStorage.removeItem("freshLogin");
+      return;
+    }
 
-    localStorage.removeItem("detectedEmotion");
+    // Clear any legacy raw webcam image left in localStorage by older builds.
     localStorage.removeItem("detectedImage");
 
-    sessionStorage.removeItem("freshLogin");
-    return;
-  }
-
-  // Clear any legacy raw webcam image left in localStorage by older builds.
-  localStorage.removeItem("detectedImage");
-
-  const savedEmotion = localStorage.getItem("detectedEmotion");
-  if (VALID_EMOTIONS.includes(savedEmotion)) {
-    setEmotion(savedEmotion);
-  }
-}, [navigate]);
+    const savedEmotion = localStorage.getItem("detectedEmotion");
+    if (VALID_EMOTIONS.includes(savedEmotion)) {
+      setEmotion(savedEmotion);
+    }
+  }, []);
 
   const handleRetry = () => {
     setError(null);

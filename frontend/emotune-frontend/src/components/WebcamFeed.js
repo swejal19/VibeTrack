@@ -2,7 +2,7 @@ import React, { useRef, useState, useCallback } from "react";
 import Webcam from "react-webcam";
 import { getEmotion } from "../api/backend";
 import "../App.css";
-import { FaCamera, FaUpload, FaRedo, FaTimes } from "react-icons/fa";
+import { FiCamera, FiUpload, FiRotateCcw, FiX } from "react-icons/fi";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -158,7 +158,11 @@ const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage, setError 
             screenshotFormat="image/jpeg"
             screenshotQuality={0.85}
             className="webcam"
-            videoConstraints={{ facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }}
+            videoConstraints={{
+              facingMode: "user",
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+            }}
             onUserMediaError={handleCameraError}
           />
         ) : uploadedImage ? (
@@ -167,6 +171,9 @@ const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage, setError 
           <img src={savedImage} alt="Saved Capture" className="webcam" />
         ) : (
           <div className="placeholder-box">
+            <span className="placeholder-icon" aria-hidden="true">
+              <FiCamera />
+            </span>
             <p>Upload a photo or start your camera to detect your mood.</p>
           </div>
         )}
@@ -182,35 +189,57 @@ const WebcamFeed = ({ setEmotion, setProcessing, setImage, savedImage, setError 
           disabled={isWebcamActive}
         />
 
-        {/* Upload Button */}
         <label
           htmlFor="fileUpload"
           className={`control-btn ${isWebcamActive ? "disabled" : ""}`}
           data-tip="Upload Photo"
         >
-          <FaUpload />
+          <FiUpload aria-hidden="true" />
+          <span className="control-btn-label">Upload</span>
         </label>
 
-        {/* Camera Controls */}
         {!isWebcamActive ? (
-          <button className="control-btn" onClick={handleStartCamera} data-tip="Start Camera">
-            <FaCamera />
+          <button
+            type="button"
+            className="control-btn is-primary"
+            onClick={handleStartCamera}
+            data-tip="Start Camera"
+          >
+            <FiCamera aria-hidden="true" />
+            <span className="control-btn-label">Start Camera</span>
           </button>
         ) : (
-          <div style={{ display: "flex", gap: "10px" }}>
-            <button className="control-btn" onClick={captureSnapshot} data-tip="Capture Snapshot">
-              <FaCamera />
+          <>
+            <button
+              type="button"
+              className="control-btn is-primary"
+              onClick={captureSnapshot}
+              data-tip="Capture Snapshot"
+            >
+              <FiCamera aria-hidden="true" />
+              <span className="control-btn-label">Capture</span>
             </button>
-            <button className="control-btn" onClick={resetFeed} data-tip="Cancel Camera">
-              <FaTimes />
+            <button
+              type="button"
+              className="control-btn"
+              onClick={resetFeed}
+              data-tip="Cancel Camera"
+              aria-label="Cancel Camera"
+            >
+              <FiX aria-hidden="true" />
             </button>
-          </div>
+          </>
         )}
 
-        {/* Reset Button */}
         {uploadedImage && !isWebcamActive && (
-          <button className="control-btn" onClick={resetFeed} data-tip="New Photo/Feed">
-            <FaRedo />
+          <button
+            type="button"
+            className="control-btn"
+            onClick={resetFeed}
+            data-tip="Reset"
+            aria-label="Reset photo"
+          >
+            <FiRotateCcw aria-hidden="true" />
           </button>
         )}
       </div>

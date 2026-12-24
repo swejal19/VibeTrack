@@ -1,5 +1,5 @@
-
 import React, { useState, useEffect } from "react";
+import { FiHeart, FiClock, FiCompass, FiX, FiExternalLink, FiEdit2 } from "react-icons/fi";
 import "../pages/Profile.css";
 import { formatEmotion } from "../components/EmotionDisplay";
 import {
@@ -37,16 +37,6 @@ function ProfilePage() {
     summary: "",
   });
 
-  const moodEmojiMap = {
-    angry: "😡",
-    disgust: "🤢",
-    fear: "😨",
-    happy: "😄",
-    neutral: "😐",
-    sad: "😢",
-    surprise: "😲",
-  };
-
   const navigate = useNavigate();
   const location = useLocation();
   const { token, user: authUser, clearAuth, updateUser } = useAuth();
@@ -54,10 +44,13 @@ function ProfilePage() {
   useEffect(() => {
     if (!message) return;
 
-    const timer = setTimeout(() => {
-      setMessage("");
-      setMessageType("");
-    }, messageType === "success" ? 3000 : 4000);
+    const timer = setTimeout(
+      () => {
+        setMessage("");
+        setMessageType("");
+      },
+      messageType === "success" ? 3000 : 4000
+    );
 
     return () => clearTimeout(timer);
   }, [message, messageType]);
@@ -82,9 +75,13 @@ function ProfilePage() {
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, width, height);
 
-          canvas.toBlob((blob) => {
-            resolve(new File([blob], file.name, { type: "image/jpeg" }));
-          }, "image/jpeg", 0.85);
+          canvas.toBlob(
+            (blob) => {
+              resolve(new File([blob], file.name, { type: "image/jpeg" }));
+            },
+            "image/jpeg",
+            0.85
+          );
         };
         img.src = e.target.result;
       };
@@ -208,7 +205,7 @@ function ProfilePage() {
       setUser((prev) => ({ ...prev, profile_photo: fullImageUrl }));
       updateUser({ ...user, profile_photo: fullImageUrl });
 
-      setMessage("Profile photo updated!");
+      setMessage("Profile photo updated.");
       setMessageType("success");
     } catch (err) {
       setMessage(err.message);
@@ -277,7 +274,7 @@ function ProfilePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update profile.");
 
-      setMessage("Profile updated successfully!");
+      setMessage("Profile updated successfully.");
       setMessageType("success");
 
       if (data.profile_photo) {
@@ -314,10 +311,9 @@ function ProfilePage() {
         setMessage(res.error);
         setMessageType("error");
       } else {
-        setMessage("Password updated successfully!");
+        setMessage("Password updated successfully.");
         setMessageType("success");
       }
-
     } catch (err) {
       console.error(err);
       setMessage("Failed to update password.");
@@ -325,157 +321,186 @@ function ProfilePage() {
     }
   };
 
-
   return (
     <div className="gs-profile-wrapper">
       <Header />
       <div className="gs-profile-page">
         <div className="gs-page-heading">
-          <h2>My Profile</h2>
+          <h1>Profile</h1>
+          <p>Manage your account, liked tracks, and weekly mood analytics.</p>
         </div>
 
-        {/* MAIN GRID */}
-      <div className="gs-grid">
-        {/* LEFT PROFILE CARD */}
-        <div className="gs-card gs-profile-card">
-          <img
-            src={previewImage || user.profile_photo || "https://ui-avatars.com/api/?name=" +
-              encodeURIComponent(user.name || "User") +
-              "&background=7b5cff&color=fff"}
-            className="gs-avatar"
-            alt="Profile"
-          />
-
-          <label className="gs-change-photo">
-            Edit
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleImageChange}
-              style={{ display: "none" }}
+        <div className="gs-grid">
+          {/* LEFT PROFILE CARD */}
+          <div className="gs-card gs-profile-card">
+            <img
+              src={
+                previewImage ||
+                user.profile_photo ||
+                "https://ui-avatars.com/api/?name=" +
+                  encodeURIComponent(user.name || "User") +
+                  "&background=222226&color=F4F1EA"
+              }
+              className="gs-avatar"
+              alt="Profile"
             />
-          </label>
 
-          <h3 className="gs-username">{user.name}</h3>
-          <p className="gs-user-email">{user.email}</p>
+            <div className="gs-profile-identity">
+              <label className="gs-change-photo">
+                <FiEdit2 aria-hidden="true" />
+                <span>Edit photo</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageChange}
+                  style={{ display: "none" }}
+                />
+              </label>
 
-          <div className="gs-stats">
-            <div>
-              <div className="gs-stat-number">{summaryData.streak}</div>
-              <div className="gs-stat-label">Streak</div>
+              <h2 className="gs-username">{user.name}</h2>
+              <p className="gs-user-email">{user.email}</p>
+
+              <div className="gs-stats">
+                <div className="gs-stat-item">
+                  <div className="gs-stat-number">{summaryData.streak ?? 0}</div>
+                  <div className="gs-stat-label">Day streak</div>
+                </div>
+                <div className="gs-stat-item">
+                  <div className="gs-stat-number">
+                    {summaryData.dominant_mood
+                      ? formatEmotion(summaryData.dominant_mood)
+                      : "—"}
+                  </div>
+                  <div className="gs-stat-label">Dominant mood</div>
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="gs-stat-number">{formatEmotion(summaryData.dominant_mood)}</div>
-              <div className="gs-stat-label">Mood</div>
+          </div>
+
+          {/* ACCOUNT & PASSWORD FORMS */}
+          <div className="gs-column">
+            <div className="gs-card gs-form-card">
+              <h3>Account details</h3>
+              <form className="gs-form" onSubmit={handleSave}>
+                <label htmlFor="profile-name">Full name</label>
+                <input
+                  id="profile-name"
+                  type="text"
+                  name="name"
+                  value={user.name}
+                  onChange={handleChange}
+                />
+
+                <label htmlFor="profile-email">Email address</label>
+                <input
+                  id="profile-email"
+                  type="email"
+                  value={user.email}
+                  readOnly
+                />
+
+                <button type="submit" className="gs-btn-primary">
+                  Save changes
+                </button>
+              </form>
+            </div>
+
+            <div className="gs-card gs-form-card">
+              <h3>Change password</h3>
+              <form className="gs-form" onSubmit={handlePasswordChange}>
+                <label htmlFor="old-password">Current password</label>
+                <input
+                  id="old-password"
+                  type="password"
+                  value={oldPassword}
+                  onChange={(e) => setOldPassword(e.target.value)}
+                />
+
+                <label htmlFor="new-password">New password</label>
+                <input
+                  id="new-password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+
+                <button type="submit" className="gs-btn-outline">
+                  Update password
+                </button>
+              </form>
             </div>
           </div>
-        </div>
 
-        <div className="gs-column">
-          {/* UPDATE INFO */}
-          <div className="gs-card gs-form-card">
-            <h3>Update Info</h3>
-            <form className="gs-form" onSubmit={handleSave}>
-              <label>Full Name</label>
-              <input
-                type="text"
-                name="name"
-                value={user.name}
-                onChange={handleChange}
-              />
+          {/* LIKED SONGS */}
+          <div className="gs-card gs-wide-card">
+            <div className="gs-card-head">
+              <h3>
+                <FiHeart aria-hidden="true" />
+                <span>Liked songs</span>
+              </h3>
+              <span className="gs-count-meta">{likedSongs.length} saved</span>
+            </div>
 
-              <label>Email</label>
-              <input type="email" value={user.email} readOnly />
-
-              <button className="gs-btn-primary">Save</button>
-            </form>
-          </div>
-
-          {/* UPDATE PASSWORD */}
-          <div className="gs-card gs-form-card">
-            <h3>Change Password</h3>
-            <form className="gs-form" onSubmit={handlePasswordChange}>
-              <label>Old Password</label>
-              <input
-                type="password"
-                value={oldPassword}
-                onChange={(e) => setOldPassword(e.target.value)}
-              />
-
-              <label>New Password</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-              />
-
-              <button className="gs-btn-outline">Update</button>
-            </form>
-          </div>
-        </div>
-
-        {/* LIKED SONGS */}
-        <div className="gs-card gs-wide-card">
-          <h3>❤️ Liked Songs</h3>
-
-          {likedSongs.length === 0 ? (
-            <p className="gs-muted">You haven't liked any songs yet.</p>
-          ) : (
-            <div className="gs-liked-grid">
-              {likedSongs.map((s) => (
-                <div key={s.track_id} className="gs-song-card">
-                  <div>
-                    <div className="gs-track-name">
-                      {s.track_name}
+            {likedSongs.length === 0 ? (
+              <p className="gs-muted">You haven't liked any songs yet.</p>
+            ) : (
+              <div className="gs-liked-grid">
+                {likedSongs.map((s) => (
+                  <div key={s.track_id} className="gs-song-card">
+                    <div className="gs-song-meta">
+                      <div className="gs-track-name">{s.track_name}</div>
                       {s.artist_name && (
-                        <span className="song-source-tag">{s.artist_name}</span>
+                        <div className="gs-track-artist">{s.artist_name}</div>
                       )}
-                    </div>
-                    <div className="gs-track-date">
-                      Liked on {s.liked_at}
-                      {s.track_url && (
-                        <>
-                          {" · "}
+                      <div className="gs-track-date">
+                        <span>Liked {s.liked_at}</span>
+                        {s.track_url && (
                           <a
                             href={s.track_url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ color: "#b79cff", textDecoration: "none" }}
+                            className="gs-track-link"
                           >
-                            Open
+                            <span>Open</span>
+                            <FiExternalLink aria-hidden="true" />
                           </a>
-                        </>
-                      )}
+                        )}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      className="gs-remove"
+                      aria-label={`Remove ${s.track_name}`}
+                      title="Remove"
+                      onClick={() => handleRemoveSong(s.track_id)}
+                    >
+                      <FiX aria-hidden="true" />
+                    </button>
                   </div>
-                  <button
-                    className="gs-remove"
-                    data-tip="Remove"
-                    onClick={() => handleRemoveSong(s.track_id)}
-                  >
-                    ✖
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-        {/* MOOD HISTORY + SUMMARY */}
-        <div className="gs-column gs-two-col">
-          {/* Mood History */}
-          <div className="gs-card">
-            <h3>🧠 Mood History</h3>
+          {/* MOOD HISTORY + SUMMARY */}
+          <div className="gs-two-col">
+            <div className="gs-card">
+              <div className="gs-card-head">
+                <h3>
+                  <FiClock aria-hidden="true" />
+                  <span>Mood history</span>
+                </h3>
+                <span className="gs-count-meta">{moodHistory.length} recent</span>
+              </div>
 
-            {moodHistory.length === 0 ? (
-              <p className="gs-muted">No mood history yet.</p>
-            ) : (
-              <ul className="gs-timeline">
-                {moodHistory.map((m, i) => (
-                  <li key={i} className="gs-timeline-item">
-                    <div className="gs-dot" />
-                    <div>
-                      <div className="gs-mood">{moodEmojiMap[m.mood]} {formatEmotion(m.mood)}</div>
+              {moodHistory.length === 0 ? (
+                <p className="gs-muted">No mood history yet.</p>
+              ) : (
+                <ul className="gs-timeline">
+                  {moodHistory.map((m, i) => (
+                    <li key={i} className="gs-timeline-item">
+                      <span className="gs-dot" aria-hidden="true" />
+                      <div className="gs-mood">{formatEmotion(m.mood)}</div>
                       <div className="gs-date">
                         {new Date(m.detected_at).toLocaleDateString("en-GB", {
                           year: "numeric",
@@ -484,45 +509,62 @@ function ProfilePage() {
                           timeZone: "UTC",
                         })}
                       </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="gs-card s-card">
+              <div className="gs-card-head">
+                <h3>
+                  <FiCompass aria-hidden="true" />
+                  <span>Summary</span>
+                </h3>
+              </div>
+
+              <div className="gs-summary-grid">
+                <div className="gs-summary-stat">
+                  <span className="gs-summary-label">Current streak</span>
+                  <strong className="gs-summary-val">
+                    {summaryData.streak ?? 0}{" "}
+                    {summaryData.streak === 1 ? "day" : "days"}
+                  </strong>
+                </div>
+                <div className="gs-summary-stat">
+                  <span className="gs-summary-label">Dominant mood</span>
+                  <strong className="gs-summary-val">
+                    {summaryData.dominant_mood
+                      ? formatEmotion(summaryData.dominant_mood)
+                      : "—"}
+                  </strong>
+                </div>
+              </div>
+
+              <p className="gs-summary-text">{summaryData.summary}</p>
+            </div>
           </div>
 
-          {/* Summary */}
-          <div className="gs-card s-card">
-            <h3>🔮 Summary</h3>
-            <p>
-              <b>Streak 🔥:</b> {summaryData.streak}
-            </p>
-            <p>
-              <b>Dominant Mood:</b> {formatEmotion(summaryData.dominant_mood)}
-            </p>
-            <p>
-              <b>AI Summary:</b> {summaryData.summary}
-            </p>
+          {/* CHARTS */}
+          <div className="gs-card gs-charts">
+            <div className="gs-card-head">
+              <h2>Weekly analytics</h2>
+            </div>
+            <MoodCharts analyticsData={analyticsData} />
           </div>
         </div>
 
-        {/* CHARTS */}
-        <div className="gs-card gs-charts">
-          <h2 className="charts-h2">Weekly Analytics</h2>
-          <MoodCharts analyticsData={analyticsData} />
-        </div>
-      </div>
-
-      {/* Toast Message */}
-      {message && (
-        <div
-          className={`gs-toast ${
-            messageType === "success" ? "gs-success" : "gs-error"
-          }`}
-        >
-          {message}
-        </div>
-      )}
+        {message && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`gs-toast ${
+              messageType === "success" ? "gs-success" : "gs-error"
+            }`}
+          >
+            {message}
+          </div>
+        )}
       </div>
     </div>
   );

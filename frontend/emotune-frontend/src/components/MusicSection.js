@@ -2,7 +2,17 @@ import React, { useEffect, useState, useCallback, useRef } from "react";
 import "../App.css";
 import { formatEmotion } from "../components/EmotionDisplay";
 import { API_URL } from "../api/backend";
-import { FaForward, FaBackward, FaRedo, FaPlay, FaPause } from "react-icons/fa";
+import {
+  FiMusic,
+  FiGlobe,
+  FiHeart,
+  FiPlay,
+  FiPause,
+  FiSkipBack,
+  FiSkipForward,
+  FiRefreshCw,
+  FiExternalLink,
+} from "react-icons/fi";
 
 const SONGS_PER_PAGE = 3;
 const DEFAULT_ALBUM_ART = "/default-album.png";
@@ -189,9 +199,11 @@ const MusicSection = ({ emotion }) => {
   };
 
   const displayedSongs = songs.slice(startIndex, startIndex + SONGS_PER_PAGE);
+  const currentPage = Math.floor(startIndex / SONGS_PER_PAGE) + 1;
+  const totalPages = Math.max(1, Math.ceil(songs.length / SONGS_PER_PAGE));
 
   return (
-    <div className="music-card card-base music-glass">
+    <div className="music-card">
       <audio
         ref={audioRef}
         preload="none"
@@ -204,48 +216,59 @@ const MusicSection = ({ emotion }) => {
         }}
       />
 
-      <h2 className="fade-in-title">🎵 Music Recommendations</h2>
+      <div className="music-header">
+        <div>
+          <h2>
+            <FiMusic aria-hidden="true" />
+            <span>Recommendations</span>
+          </h2>
 
-      {emotion ? (
-        <p className="emotion-text fade-in-small">
-          Matching your vibe: <strong>{formatEmotion(emotion)}</strong>
-        </p>
-      ) : (
-        <p className="emotion-text">🎧 Detect an emotion to begin</p>
-      )}
+          {emotion ? (
+            <p className="emotion-text">
+              Matching your vibe: <strong>{formatEmotion(emotion)}</strong>
+            </p>
+          ) : (
+            <p className="emotion-text">Detect an emotion to begin</p>
+          )}
+        </div>
 
-      <div className="language-select-wrapper fade-in-small">
-        <label htmlFor="language">🌐 Select Language:</label>
-        <select
-          id="language"
-          className="language-select glow-select"
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-        >
-          <option value="all">All</option>
-          <option value="english">English</option>
-          <option value="hindi">Hindi</option>
-          <option value="punjabi">Punjabi</option>
-          <option value="spanish">Spanish</option>
-          <option value="tamil">Tamil</option>
-          <option value="korean">Korean</option>
-        </select>
+        <div className="language-select-wrapper">
+          <label htmlFor="language">
+            <FiGlobe aria-hidden="true" />
+            <span>Language</span>
+          </label>
+          <select
+            id="language"
+            className="language-select"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+          >
+            <option value="all">All</option>
+            <option value="english">English</option>
+            <option value="hindi">Hindi</option>
+            <option value="punjabi">Punjabi</option>
+            <option value="spanish">Spanish</option>
+            <option value="tamil">Tamil</option>
+            <option value="korean">Korean</option>
+          </select>
+        </div>
       </div>
 
-      {/* LOADING MUSIC BARS */}
       {loading && (
-        <div className="loading-bars">
-          <div></div><div></div><div></div>
+        <div className="loading-bars" aria-label="Loading recommendations">
+          <div />
+          <div />
+          <div />
         </div>
       )}
 
-      {/* SONGS */}
       {!loading && displayedSongs.length > 0 ? (
         <>
           <div className="spotify-embeds fade-in">
             {displayedSongs.map((song) => {
               const openUrl = isSafeExternalUrl(song.url) ? song.url.trim() : null;
-              const hasPreview = isSafeExternalUrl(song.preview) && !failedPreviews[song.id];
+              const hasPreview =
+                isSafeExternalUrl(song.preview) && !failedPreviews[song.id];
               const isPlaying = playingId === song.id;
 
               return (
@@ -276,7 +299,7 @@ const MusicSection = ({ emotion }) => {
                       aria-label={`Like ${song.name}`}
                       title="Like song"
                     >
-                      ❤️
+                      <FiHeart aria-hidden="true" />
                     </button>
 
                     <div className="song-actions">
@@ -285,10 +308,14 @@ const MusicSection = ({ emotion }) => {
                           type="button"
                           className="preview-btn"
                           onClick={() => handleTogglePreview(song)}
-                          aria-label={isPlaying ? `Pause preview of ${song.name}` : `Play preview of ${song.name}`}
+                          aria-label={
+                            isPlaying
+                              ? `Pause preview of ${song.name}`
+                              : `Play preview of ${song.name}`
+                          }
                           title={isPlaying ? "Pause preview" : "Play 30s preview"}
                         >
-                          {isPlaying ? <FaPause /> : <FaPlay />}
+                          {isPlaying ? <FiPause /> : <FiPlay />}
                         </button>
                       )}
 
@@ -296,9 +323,12 @@ const MusicSection = ({ emotion }) => {
                         <button
                           type="button"
                           className="spotify-open-btn"
-                          onClick={() => window.open(openUrl, "_blank", "noopener,noreferrer")}
+                          onClick={() =>
+                            window.open(openUrl, "_blank", "noopener,noreferrer")
+                          }
                         >
-                          🎧 Open in Apple Music
+                          <span>Open in Apple Music</span>
+                          <FiExternalLink aria-hidden="true" />
                         </button>
                       )}
                     </div>
@@ -308,25 +338,51 @@ const MusicSection = ({ emotion }) => {
             })}
           </div>
 
-          {errorMsg && <p className="music-inline-error">{errorMsg}</p>}
+          {errorMsg && (
+            <p className="music-inline-error" role="alert">
+              {errorMsg}
+            </p>
+          )}
 
-          {/* CONTROLS */}
-          <div className="music-controls fade-in-small">
-            <button type="button" className="control-btn" onClick={handlePrev}>
-              <FaBackward />
-            </button>
-            <button type="button" className="control-btn" onClick={handleNext}>
-              <FaForward />
-            </button>
-            <button type="button" className="control-btn" onClick={handleRefresh}>
-              <FaRedo />
-            </button>
+          <div className="music-controls-row">
+            <span className="music-page-meta">
+              {currentPage} / {totalPages}
+            </span>
+            <div className="music-controls">
+              <button
+                type="button"
+                className="control-btn"
+                onClick={handlePrev}
+                aria-label="Previous tracks"
+              >
+                <FiSkipBack aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="control-btn"
+                onClick={handleNext}
+                aria-label="Next tracks"
+              >
+                <FiSkipForward aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="control-btn"
+                onClick={handleRefresh}
+                aria-label="Refresh recommendations"
+              >
+                <FiRefreshCw aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </>
       ) : (
         !loading &&
         emotion && (
-          <p style={{ color: errorMsg ? "#ff6b6b" : "#777" }}>
+          <p
+            className={`music-empty-state ${errorMsg ? "music-inline-error" : ""}`}
+            role={errorMsg ? "alert" : undefined}
+          >
             {errorMsg || "No songs found for this mood and language."}
           </p>
         )

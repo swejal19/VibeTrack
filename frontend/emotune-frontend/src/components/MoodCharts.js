@@ -1,12 +1,6 @@
-
 import React from "react";
 import { formatEmotion } from "../components/EmotionDisplay";
-import {
-  Line,
-  Doughnut,
-  Bar,
-  Radar
-} from "react-chartjs-2";
+import { Line, Doughnut, Bar, Radar } from "react-chartjs-2";
 
 import {
   Chart as ChartJS,
@@ -19,7 +13,7 @@ import {
   PointElement,
   Tooltip,
   Legend,
-  Filler
+  Filler,
 } from "chart.js";
 
 ChartJS.register(
@@ -45,234 +39,245 @@ const moodIndexMap = {
   surprise: 7,
 };
 
-const moodEmojiMap = {
-  angry: "😡",
-  disgust: "🤢",
-  fear: "😨",
-  happy: "😄",
-  neutral: "😐",
-  sad: "😢",
-  surprise: "😲",
-  "no-face": "👤"
-};
-
-const neonColors = [
-  "#8b5cf6",
-  "#1db954",
-  "#00eaff",
-  "#ff4b4b",
-  "#facc15",
-  "#a855f7",
-  "#ff7b00",
+const STUDIO_SERIES = [
+  "#D97736", // Warm studio amber (lead)
+  "#E5A93C", // Ochre
+  "#8B9BB4", // Slate
+  "#4CC38A", // Sage
+  "#C96A5B", // Terracotta
+  "#A8A49B", // Warm taupe
+  "#6B6E78", // Steel
 ];
 
-// const tooltipMoodFormatter = (tooltipItem, labels) => {
-//   const labelIndex = tooltipItem.dataIndex;
-//   const mood = labels[labelIndex];
-//   const emoji = moodEmojiMap[mood] || "";
-//   return `${emoji} ${formatEmotion(mood)}`;
-// };
+const GRID_COLOR = "rgba(244, 241, 234, 0.06)";
+const TICK_COLOR = "#928E86";
+const MONO_FONT = { family: "JetBrains Mono, monospace", size: 11 };
 
 function MoodCharts({ analyticsData }) {
   const timelineLabels = analyticsData.timeline.map((i) => i.date);
   const timelineMoods = analyticsData.timeline.map((i) => i.mood);
 
   const distributionLabels = Object.keys(analyticsData.distribution);
+  const formattedLabels = distributionLabels.map((l) => formatEmotion(l));
   const distributionValues = Object.values(analyticsData.distribution);
 
-  const timelineNumerical = timelineMoods.map(
-    (m) => moodIndexMap[m] || 0
-  );
+  const timelineNumerical = timelineMoods.map((m) => moodIndexMap[m] || 0);
 
   return (
     <div className="gs-charts-container">
-
-      {/* -------------------- LINE CHART -------------------- */}
-      <div className="chart-box gs-card">
-        <h3>📈 Mood Timeline</h3>
-        <Line
-          data={{
-            labels: timelineLabels,
-            datasets: [
-              {
-                label: "Mood Trend",
-                data: timelineNumerical,
-                borderColor: "#00eaff",
-                backgroundColor: "rgba(0, 234, 255, 0.25)",
-                tension: 0.4,
-                borderWidth: 3,
-                pointRadius: 5,
-                pointHoverRadius: 8,
-                pointBackgroundColor: "#1db954",
-                fill: true,
-              },
-            ],
-          }}
-          options={{
-            animation: {
-              duration: 1200,
-              easing: "easeInOutQuart",
-            },
-            responsive: true,
-
-            plugins: {
-              tooltip: {
-                callbacks: {
-                  label: function (ctx) {
-                    const mood = timelineMoods[ctx.dataIndex];
-                    const emoji = moodEmojiMap[mood];
-                    return `${emoji} ${formatEmotion(mood)}`;
+      {/* LEAD CHART — Full-width Timeline */}
+      <div className="chart-box chart-box-wide">
+        <h3>Mood timeline</h3>
+        <div className="chart-canvas-wrap">
+          <Line
+            data={{
+              labels: timelineLabels,
+              datasets: [
+                {
+                  label: "Mood",
+                  data: timelineNumerical,
+                  borderColor: "#D97736",
+                  backgroundColor: "rgba(217, 119, 54, 0.14)",
+                  tension: 0.35,
+                  borderWidth: 2,
+                  pointRadius: 4,
+                  pointHoverRadius: 6,
+                  pointBackgroundColor: "#F4F1EA",
+                  pointBorderColor: "#D97736",
+                  pointBorderWidth: 2,
+                  fill: true,
+                },
+              ],
+            }}
+            options={{
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: "#0B0B0C",
+                  borderColor: "rgba(244, 241, 234, 0.16)",
+                  borderWidth: 1,
+                  titleColor: "#A8A49B",
+                  bodyColor: "#F4F1EA",
+                  callbacks: {
+                    label: (ctx) => formatEmotion(timelineMoods[ctx.dataIndex]),
                   },
                 },
               },
-            },
-
-            scales: {
-              y: {
-                min: 0,
-                max: 7,
-                ticks: {
-                  stepSize: 1,
-                  callback: function (value) {
-                    return Object.entries(moodIndexMap).find(
-                      ([key, index]) => index === value
-                    )?.[0] || "";
+              scales: {
+                x: {
+                  grid: { color: GRID_COLOR },
+                  ticks: { color: TICK_COLOR, font: MONO_FONT },
+                },
+                y: {
+                  min: 0,
+                  max: 7,
+                  grid: { color: GRID_COLOR },
+                  ticks: {
+                    stepSize: 1,
+                    color: TICK_COLOR,
+                    font: MONO_FONT,
+                    callback: (value) => {
+                      const entry = Object.entries(moodIndexMap).find(
+                        ([, index]) => index === value
+                      );
+                      return entry ? formatEmotion(entry[0]) : "";
+                    },
                   },
                 },
               },
-            },
-          }}
-        />
+            }}
+          />
+        </div>
       </div>
 
-      {/* -------------------- DOUGHNUT CHART -------------------- */}
-      <div className="chart-box gs-card">
-        <h3>🍩 Mood Distribution</h3>
-        <Doughnut
-          data={{
-            labels: distributionLabels,
-            datasets: [
-              {
-                data: distributionValues,
-                backgroundColor: neonColors,
-              },
-            ],
-          }}
-          options={{
-            animation: {
-              animateRotate: true,
-              animateScale: true,
-              duration: 1200,
-              easing: "easeOutBounce",
-            },
-            plugins: {
-              tooltip: {
-                callbacks: {
-                  label: function (ctx) {
-                    const mood = distributionLabels[ctx.dataIndex];
-                    const emoji = moodEmojiMap[mood];
-                    const val = distributionValues[ctx.dataIndex];
-                    return `${emoji} ${formatEmotion(mood)}: ${val}`;
+      {/* BAR CHART */}
+      <div className="chart-box">
+        <h3>Weekly mood frequency</h3>
+        <div className="chart-canvas-wrap">
+          <Bar
+            data={{
+              labels: formattedLabels,
+              datasets: [
+                {
+                  label: "Count",
+                  data: distributionValues,
+                  backgroundColor: STUDIO_SERIES,
+                  borderRadius: 6,
+                  borderWidth: 0,
+                },
+              ],
+            }}
+            options={{
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: "#0B0B0C",
+                  borderColor: "rgba(244, 241, 234, 0.16)",
+                  borderWidth: 1,
+                  bodyColor: "#F4F1EA",
+                  callbacks: {
+                    label: (ctx) => `${formattedLabels[ctx.dataIndex]}: ${ctx.raw}`,
                   },
                 },
               },
-            },
-          }}
-        />
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: TICK_COLOR, font: MONO_FONT },
+                },
+                y: {
+                  beginAtZero: true,
+                  grid: { color: GRID_COLOR },
+                  ticks: {
+                    color: TICK_COLOR,
+                    font: MONO_FONT,
+                    precision: 0,
+                  },
+                },
+              },
+            }}
+          />
+        </div>
       </div>
 
-      {/* -------------------- BAR CHART -------------------- */}
-      <div className="chart-box gs-card">
-        <h3>📊 Weekly Mood Frequency</h3>
-
-        <Bar
-          data={{
-            labels: distributionLabels,
-            datasets: [
-              {
-                label: "Count",
-                data: distributionValues,
-                backgroundColor: neonColors,
-                borderWidth: 2,
-              },
-            ],
-          }}
-          options={{
-            animation: {
-              duration: 1400,
-              easing: "easeOutCubic",
-            },
-
-            scales: {
-              x: {
-                ticks: {
-                  callback: function (value, index) {
-                    const mood = distributionLabels[index];
-                    return moodEmojiMap[mood] || "❓";
-                  },
-                  font: { size: 20 },
-                  maxRotation: 0,
-                  minRotation: 0, 
+      {/* DOUGHNUT CHART */}
+      <div className="chart-box">
+        <h3>Mood distribution</h3>
+        <div className="chart-canvas-wrap">
+          <Doughnut
+            data={{
+              labels: formattedLabels,
+              datasets: [
+                {
+                  data: distributionValues,
+                  backgroundColor: STUDIO_SERIES,
+                  borderColor: "#222226",
+                  borderWidth: 2,
                 },
-              },
-              y: {
-                ticks: {
-                  font: { size: 14 },
-                },
-              },
-            },
-
-            plugins: {
-              tooltip: {
-                callbacks: {
-                  label: function (ctx) {
-                    const mood = distributionLabels[ctx.dataIndex];
-                    const emoji = moodEmojiMap[mood];
-                    return `${emoji} ${formatEmotion(mood)}: ${ctx.raw}`;
+              ],
+            }}
+            options={{
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: "66%",
+              plugins: {
+                legend: {
+                  position: "bottom",
+                  labels: {
+                    color: "#A8A49B",
+                    boxWidth: 10,
+                    boxHeight: 10,
+                    usePointStyle: true,
+                    pointStyle: "circle",
+                    font: { family: "Satoshi, sans-serif", size: 12 },
                   },
                 },
+                tooltip: {
+                  backgroundColor: "#0B0B0C",
+                  borderColor: "rgba(244, 241, 234, 0.16)",
+                  borderWidth: 1,
+                  bodyColor: "#F4F1EA",
+                },
               },
-            },
-          }}
-        />
+            }}
+          />
+        </div>
       </div>
 
-      {/* -------------------- RADAR CHART -------------------- */}
-      <div className="chart-box gs-card">
-        <h3>🎯 Mood Intensity (Radar)</h3>
-        <Radar
-          data={{
-            labels: distributionLabels,
-            datasets: [
-              {
-                label: "Mood Intensity",
-                data: distributionValues,
-                backgroundColor: "rgba(139,92,246,0.35)",
-                borderColor: "#8b5cf6",
-                pointBackgroundColor: "#1db954",
+      {/* RADAR CHART */}
+      <div className="chart-box chart-box-wide">
+        <h3>Mood intensity (radar)</h3>
+        <div className="chart-canvas-wrap">
+          <Radar
+            data={{
+              labels: formattedLabels,
+              datasets: [
+                {
+                  label: "Frequency",
+                  data: distributionValues,
+                  backgroundColor: "rgba(217, 119, 54, 0.16)",
+                  borderColor: "#D97736",
+                  borderWidth: 2,
+                  pointBackgroundColor: "#F4F1EA",
+                  pointBorderColor: "#D97736",
+                  pointRadius: 3,
+                },
+              ],
+            }}
+            options={{
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: "#0B0B0C",
+                  borderColor: "rgba(244, 241, 234, 0.16)",
+                  borderWidth: 1,
+                  bodyColor: "#F4F1EA",
+                },
               },
-            ],
-          }}
-          options={{
-            animation: {
-              duration: 1500,
-              easing: "easeInOutSine",
-            },
-            plugins: {
-              tooltip: {
-                callbacks: {
-                  label: function (ctx) {
-                    const mood = distributionLabels[ctx.dataIndex];
-                    const emoji = moodEmojiMap[mood];
-                    return `${emoji} ${formatEmotion(mood)}: ${ctx.raw}`;
+              scales: {
+                r: {
+                  beginAtZero: true,
+                  grid: { color: GRID_COLOR },
+                  angleLines: { color: GRID_COLOR },
+                  pointLabels: { color: "#A8A49B", font: { size: 12 } },
+                  ticks: {
+                    color: TICK_COLOR,
+                    backdropColor: "transparent",
+                    font: MONO_FONT,
+                    precision: 0,
                   },
                 },
               },
-            },
-          }}
-        />
+            }}
+          />
+        </div>
       </div>
-
     </div>
   );
 }

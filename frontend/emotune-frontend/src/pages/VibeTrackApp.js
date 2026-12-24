@@ -1,5 +1,5 @@
-
 import React, { useState, useEffect } from "react";
+import { FiHeadphones } from "react-icons/fi";
 import MusicSection from "../components/MusicSection";
 import WebcamFeed from "../components/WebcamFeed";
 import EmotionDisplay from "../components/EmotionDisplay";
@@ -7,8 +7,14 @@ import Header from "../components/Header";
 import "./VibeTrack.css";
 
 const VALID_EMOTIONS = [
-    "angry", "disgust", "fear", "happy", "neutral", "sad", "surprise"
-  ];
+  "angry",
+  "disgust",
+  "fear",
+  "happy",
+  "neutral",
+  "sad",
+  "surprise",
+];
 
 function VibeTrackApp() {
   const [emotion, setEmotion] = useState(null);
@@ -47,36 +53,36 @@ function VibeTrackApp() {
       <Header />
 
       <main className="vibe-container">
-
         <section className="vibe-hero">
-          <h1 className="vibe-title">Vibe With Songs That Match Your Emotion</h1>
+          <h1 className="vibe-title">Listening room</h1>
+          <p className="vibe-sub">
+            Capture or upload a photo to detect your mood and load 30-second
+            previews.
+          </p>
         </section>
 
-        <section className="vibe-top">
-          <div className="webcam-card vibe-card">
-            <WebcamFeed
-              savedImage={image}
-              setEmotion={(emo) => {
-                if (VALID_EMOTIONS.includes(emo)) {
-                  setEmotion(emo);
-                  localStorage.setItem("detectedEmotion", emo);
-                } else {
-                  setEmotion(null);
-                  localStorage.removeItem("detectedEmotion");
-                }
-              }}
-              setImage={(img) => {
-                setImage(img);
-              }}
-              setProcessing={setIsProcessing}
-              setError={setError}
-            />
-          </div>
-        </section>
+        <div className="vibe-workspace">
+          <div className="vibe-left-col">
+            <section className="webcam-card vibe-card">
+              <WebcamFeed
+                savedImage={image}
+                setEmotion={(emo) => {
+                  if (VALID_EMOTIONS.includes(emo)) {
+                    setEmotion(emo);
+                    localStorage.setItem("detectedEmotion", emo);
+                  } else {
+                    setEmotion(null);
+                    localStorage.removeItem("detectedEmotion");
+                  }
+                }}
+                setImage={(img) => {
+                  setImage(img);
+                }}
+                setProcessing={setIsProcessing}
+                setError={setError}
+              />
+            </section>
 
-        <section className="vibe-bottom">
-
-          <div className="vibe-left vibe-card-left vibe-card">
             <EmotionDisplay
               emotion={emotion}
               isProcessing={isProcessing}
@@ -84,22 +90,30 @@ function VibeTrackApp() {
             />
           </div>
 
-          <div className="vibe-right vibe-card-right vibe-card">
+          <div className="vibe-right-col">
             {emotion ? (
               <MusicSection emotion={emotion} />
             ) : (
-              <p className="no-emotion-text">
-                🎧 Detect your emotion to get recommendations
-              </p>
+              <div className="vibe-card vibe-empty-music">
+                <div className="vibe-empty-icon" aria-hidden="true">
+                  <FiHeadphones />
+                </div>
+                <h2>Recommendations ready</h2>
+                <p className="no-emotion-text">
+                  Detect an emotion on the left to load matching songs and
+                  30-second previews.
+                </p>
+              </div>
             )}
           </div>
-
-        </section>
+        </div>
 
         {error && (
-          <div className="error-banner vibe-error">
+          <div className="error-banner vibe-error" role="alert">
             <p>{error}</p>
-            <button onClick={handleRetry}>Try Again</button>
+            <button type="button" onClick={handleRetry}>
+              Try Again
+            </button>
           </div>
         )}
       </main>

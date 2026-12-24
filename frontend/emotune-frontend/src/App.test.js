@@ -315,3 +315,77 @@ test("MusicSection renders Like button outside bottom song actions", async () =>
   expect(actions).toContainElement(playBtn);
   expect(actions).toContainElement(openBtn);
 });
+
+test("MusicSection keeps play/pause button visible across AbortError switch, pause, and ended", async () => {
+  jest.spyOn(global, "fetch").mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({
+      emotion: "happy",
+      language: "all",
+      source: "itunes",
+      tracks: [
+        {
+          id: "itunes:trackA",
+          source: "itunes",
+          name: "Track Alpha",
+          artist: "Artist A",
+          image: "https://is1-ssl.mzstatic.com/image/thumb/600x600bb.jpg",
+          preview: "https://audio-ssl.itunes.apple.com/alpha.m4a",
+          url: "https://music.apple.com/us/album/alpha/1",
+        },
+        {
+          id: "itunes:trackB",
+          source: "itunes",
+          name: "Track Beta",
+          artist: "Artist B",
+          image: "https://is1-ssl.mzstatic.com/image/thumb/600x600bb.jpg",
+          preview: "https://audio-ssl.itunes.apple.com/beta.m4a",
+          url: "https://music.apple.com/us/album/beta/2",
+        },
+      ],
+    }),
+  });
+
+  const abortErr = Object.assign(new Error("The play() request was interrupted"), {
+    name: "AbortError",
+  });
+  let callCount = 0;
+  jest.spyOn(window.HTMLMediaElement.prototype, "play").mockImplementation(() => {
+    callCount += 1;
+    if (callCount === 1) return Promise.reject(abortErr);
+    return Promise.resolve();
+  });
+  jest.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  jest.spyOn(window.HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+
+  const { container } = render(<MusicSection emotion="happy" />);
+  await waitFor(() => expect(screen.getByText("Track Alpha")).toBeInTheDocument());
+
+  // AbortError must NOT hide Track Alpha's play button.
+  fireEvent.click(screen.getByRole("button", { name: /Play preview of Track Alpha/i }));
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /Play preview of Track Alpha/i })).toBeInTheDocument();
+  });
+
+  // Playing Track Beta shows Pause icon; empty-src error event must NOT hide it.
+  fireEvent.click(screen.getByRole("button", { name: /Play preview of Track Beta/i }));
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /Pause preview of Track Beta/i })).toBeInTheDocument();
+  });
+
+  const audioEl = container.querySelector("audio");
+  fireEvent.error(audioEl);
+  expect(screen.getByRole("button", { name: /Pause preview of Track Beta/i })).toBeInTheDocument();
+
+  // Pause restores Play icon.
+  fireEvent.click(screen.getByRole("button", { name: /Pause preview of Track Beta/i }));
+  expect(screen.getByRole("button", { name: /Play preview of Track Beta/i })).toBeInTheDocument();
+
+  // Natural end event restores Play icon cleanly.
+  fireEvent.click(screen.getByRole("button", { name: /Play preview of Track Beta/i }));
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /Pause preview of Track Beta/i })).toBeInTheDocument();
+  });
+  fireEvent.ended(audioEl);
+  expect(screen.getByRole("button", { name: /Play preview of Track Beta/i })).toBeInTheDocument();
+});

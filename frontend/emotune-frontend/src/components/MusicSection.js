@@ -35,8 +35,11 @@ const MusicSection = ({ emotion }) => {
   const [failedPreviews, setFailedPreviews] = useState({});
   const audioRef = useRef(null);
   const loadingRef = useRef(false);
+  const activeTrackIdRef = useRef(null);
 
   const stopPreview = useCallback(() => {
+    // Clear active ref BEFORE mutating audio.src so synthetic empty-src errors never hide a track.
+    activeTrackIdRef.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute("src");
@@ -136,15 +139,31 @@ const MusicSection = ({ emotion }) => {
     const audio = audioRef.current;
     if (!audio) return;
 
+    const requestedId = song.id;
+    activeTrackIdRef.current = requestedId;
     audio.pause();
     audio.src = song.preview;
-    audio.play().then(
-      () => setPlayingId(song.id),
-      () => {
-        setFailedPreviews((prev) => ({ ...prev, [song.id]: true }));
-        setPlayingId(null);
-      }
-    );
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise.then(
+        () => {
+          if (activeTrackIdRef.current === requestedId) {
+            setPlayingId(requestedId);
+          }
+        },
+        (err) => {
+          // Ignore AbortError thrown when switching tracks or pausing before load completes.
+          if (err?.name === "AbortError" || activeTrackIdRef.current !== requestedId) {
+            return;
+          }
+          activeTrackIdRef.current = null;
+          setFailedPreviews((prev) => ({ ...prev, [requestedId]: true }));
+          setPlayingId(null);
+        }
+      );
+    } else {
+      setPlayingId(requestedId);
+    }
   };
 
   const triggerHeartBurst = (songId) => {
@@ -207,11 +226,19 @@ const MusicSection = ({ emotion }) => {
       <audio
         ref={audioRef}
         preload="none"
-        onEnded={() => setPlayingId(null)}
-        onError={() => {
-          if (playingId) {
-            setFailedPreviews((prev) => ({ ...prev, [playingId]: true }));
+        onEnded={() => {
+          activeTrackIdRef.current = null;
+          setPlayingId(null);
+        }}
+        onError={(e) => {
+          const audioEl = e.currentTarget;
+          const activeId = activeTrackIdRef.current;
+          // Ignore empty-src resets from stopPreview() and stale errors from superseded tracks.
+          if (!activeId || !audioEl.getAttribute("src") || !audioEl.error) {
+            return;
           }
+          activeTrackIdRef.current = null;
+          setFailedPreviews((prev) => ({ ...prev, [activeId]: true }));
           setPlayingId(null);
         }}
       />
@@ -267,9 +294,9 @@ const MusicSection = ({ emotion }) => {
           <div className="spotify-embeds fade-in">
             {displayedSongs.map((song) => {
               const openUrl = isSafeExternalUrl(song.url) ? song.url.trim() : null;
-              const hasPreview =
-                isSafeExternalUrl(song.preview) && !failedPreviews[song.id];
               const isPlaying = playingId === song.id;
+              const hasPreview =
+                isSafeExternalUrl(song.preview) && (!failedPreviews[song.id] || isPlaying);
 
               return (
                 <div key={song.id} className="song-wrapper slide-in">

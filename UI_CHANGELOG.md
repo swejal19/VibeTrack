@@ -45,3 +45,24 @@ Reduced 5 full GitHub repo clones in `.agents/skills/` down to 6 minimal skill d
 - **`src/components/MusicSection.js`** — Switched UI chrome emojis to `FiMusic`/`FiGlobe`/`FiHeart`/`FiPlay`/`FiPause`/`FiSkipBack`/`FiSkipForward`/`FiRefreshCw`/`FiExternalLink`; added quiet monospace pagination counter (`1 / N`). All `aria-label`s, `Open in Apple Music` text, audio playback, and API logic preserved.
 - **`src/pages/ProfilePage.js` & `Profile.css`** — Removed leftover Spotify green (`#1db954`), purple text-shadow glows, and global `*, html, body` resets. Organized into clean profile summary card (tabular streak/dominant mood), side-by-side account & password forms, liked songs hairline grid, scrollable mood history timeline with amber dots, quiet summary stats, and accessible toast (`role="status"`).
 - **`src/components/MoodCharts.js`** — Restrained studio chart palette (`#D97736` amber lead + muted ochre/slate/sage/terracotta/taupe/steel), matte gridlines, `JetBrains Mono` ticks, full-width lead Line chart, clean Bar/Doughnut/Radar hierarchy, and text axis labels instead of giant emojis.
+
+---
+
+## 6. Landing Page Enhancement (Concept A + B Blend) & Playback Bug Fix
+
+### Disappearing Play/Pause Button Fix (`src/components/MusicSection.js`)
+- **Root Cause:** `stopPreview()` called `audio.removeAttribute("src"); audio.load()` while `playingId` was still set, and `audio.play()` rejections with `AbortError` (fired whenever switching tracks mid-load) unconditionally set `failedPreviews[song.id] = true`, unmounting `.preview-btn` even while audio played.
+- **Fix:**
+  - Added `activeTrackIdRef` cleared **before** resetting `audio.src` in `stopPreview()`.
+  - Ignored `AbortError` and stale `play()` promise rejections (`activeTrackIdRef.current !== requestedId`).
+  - Hardened `<audio onError>` to ignore empty-`src` resets and events without `audioEl.error`.
+  - Kept the button mounted whenever actively playing (`!failedPreviews[song.id] || isPlaying`).
+- **Regression Test (`src/App.test.js`):** Added `"MusicSection keeps play/pause button visible across AbortError switch, pause, and ended"`.
+
+### Landing Page Redesign (`src/pages/LandingPage.js` & `LandingPage.css`)
+- **Hero (Turntable Poster + Harmonic Oscilloscope):** Oversized `Cabinet Grotesk` masked headline reveal (`"Sound follows your expression."`), large partially cropped animated vinyl record + geometric tonearm with desktop pointer parallax, subtle SVG film grain, supporting dual-sine harmonic oscilloscope SVG horizon, and interactive 5-mood transport strip (`Neutral / Happy / Sad / Angry / Surprise`) clearly marked `Illustrative`.
+- **Quiet Marquee Strip:** Hairline scrolling band of the 7 real emotions & 6 supported languages (pauses on hover, static under reduced motion).
+- **Sticky Feature Stack (`#features`):** Sticky left editorial heading + `01 / 06` progress rail paired with 6 varied visual panels & bespoke single-stroke SVG schematics.
+- **Editorial Manifesto Band:** Oversized statement with scroll-scrubbed amber vertical accent rule.
+- **How It Works (`#how-it-works`):** Staggered 3-step editorial layout linked by a scroll-drawn amber SVG connector (`stroke-dashoffset` via `ScrollTrigger`).
+- **Final Closing CTA:** Centered invitation framed by subtle concentric vinyl-groove SVG arcs + high-contrast `Let's Start` button.

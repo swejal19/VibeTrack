@@ -69,3 +69,11 @@ Verified via `git status --short` and `git diff --stat`:
 
 - **Before/after browser screenshots & live end-to-end backend flows** (webcam capture, live CNN detection, iTunes API fetch, audio playback, Cloudinary photo upload, Brevo password reset) were **not executed** during this pass because neither the Flask backend nor a live browser dev server was started in this session.
 - Recommend running `npm start` + backend locally (or deploying preview branch) and visually checking `/`, `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/vibetrack`, and `/profile` at `1440px`, `1024px`, `768px`, and `390px`.
+
+---
+
+## 6. Landing Page Enhancement & Playback Bug Fix Verification
+
+- **Tests (`npm test -- --watchAll=false`):** **14 / 14 passed** (`4.82s`) — all 13 original tests + 1 new playback regression test covering `AbortError` on switch, empty-`src` `onError`, pause, resume, and natural `ended`.
+- **Scope check:** Only `LandingPage.js`, `LandingPage.css`, `MusicSection.js`, `App.test.js`, and docs modified. Zero backend, DB, ML, auth, API, routing, Profile, or MoodCharts changes.
+- **Hot-reload ready:** Both dev servers (`http://localhost:3000` and `http://127.0.0.1:5000`) are running for live visual inspection.

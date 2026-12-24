@@ -1,12 +1,10 @@
-
 import React, { useState, useLayoutEffect } from "react";
-import { FaUser, FaEnvelope, FaLock, FaUserPlus } from "react-icons/fa";
+import { FiUser, FiMail, FiLock, FiUserPlus } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
 import Header from "../components/Header";
 import "./Auth.css";
 import gsap from "gsap";
-
-import { signupUser } from "../api/backend"; 
+import { signupUser } from "../api/backend";
 
 const Signup = () => {
   const [name, setName] = useState("");
@@ -17,15 +15,15 @@ const Signup = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   useLayoutEffect(() => {
-  if (!message) return;
+    if (!message) return;
 
-  const timer = setTimeout(() => {
-    setMessage("");
-    setMessageType("");
-  }, 3000);
+    const timer = setTimeout(() => {
+      setMessage("");
+      setMessageType("");
+    }, 3000);
 
-  return () => clearTimeout(timer);
-}, [message]);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   const navigate = useNavigate();
 
@@ -81,7 +79,7 @@ const Signup = () => {
         setMessage(response.error);
         setMessageType("error");
       } else {
-        setMessage("Signup successful! Redirecting to login...");
+        setMessage("Signup successful. Redirecting to login...");
         setMessageType("success");
         setTimeout(() => navigate("/login"), 1500);
       }
@@ -94,115 +92,114 @@ const Signup = () => {
   };
 
   useLayoutEffect(() => {
-    const ctx = gsap.context(() => {
-      
-      gsap.set(".auth-page .auth-card, .auth-page .auth-bg-blob", {
-        opacity: 1,
-        clearProps: "all"
-      });
-
-      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-
-      tl.from(".auth-page .auth-bg-blob", {
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.from(".auth-page .auth-card", {
         opacity: 0,
-        scale: 0.85,
-        duration: 0.8
-      });
-
-      tl.from(".auth-page .auth-card", {
-        opacity: 0,
-        y: 40,
-        duration: 0.7
-      }, "-=0.3");
-
-      tl.from(".auth-page .auth-card .input-group", {
-        opacity: 0,
-        y: 10,
+        y: 12,
         duration: 0.4,
-        stagger: 0.08
+        ease: "power3.out",
       });
-
     });
-
-    return () => ctx.revert();
+    return () => mm.revert();
   }, []);
 
   return (
     <div className="auth-page">
       <div className="auth-page-full">
-        
         <Header />
 
-        <div className="auth-page-wrapper auth-bg">
-          
-          {/* Blobs */}
-          <div className="auth-bg-blob blob-left" />
-          <div className="auth-bg-blob blob-right" />
-
-          {/* Card */}
-          <div className="auth-card glass-card">
-            <h2 className="auth-title">Create Account</h2>
+        <div className="auth-page-wrapper">
+          <div className="auth-card">
+            <h1 className="auth-title">Create account</h1>
             <p className="auth-subtitle">
-              Join VibeTrack for free and start saving your playlists.
+              Start saving liked tracks and tracking mood trends.
             </p>
 
             <form className="auth-form" onSubmit={handleSubmit}>
-              
-              <div className="input-group">
-                <FaUser className="input-icon" />
-                <input
-                  type="text"
-                  placeholder="Full Name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
+              <div className="auth-field">
+                <label className="auth-field-label" htmlFor="signup-name">
+                  Full name
+                </label>
+                <div className="input-group">
+                  <FiUser className="input-icon" aria-hidden="true" />
+                  <input
+                    id="signup-name"
+                    type="text"
+                    placeholder="Your name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
 
-              <div className="input-group">
-                <FaEnvelope className="input-icon" />
-                <input
-                  type="email"
-                  placeholder="Email Address"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
+              <div className="auth-field">
+                <label className="auth-field-label" htmlFor="signup-email">
+                  Email address
+                </label>
+                <div className="input-group">
+                  <FiMail className="input-icon" aria-hidden="true" />
+                  <input
+                    id="signup-email"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
 
-              <div className="input-group">
-                <FaLock className="input-icon" />
-                <input
-                  type="password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
+              <div className="auth-field">
+                <label className="auth-field-label" htmlFor="signup-password">
+                  Password
+                </label>
+                <div className="input-group">
+                  <FiLock className="input-icon" aria-hidden="true" />
+                  <input
+                    id="signup-password"
+                    type="password"
+                    placeholder="8+ chars, uppercase & number"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
 
               {password && (
-                <div className="password-strength">
-                  <div className={`strength-bar strength-${getStrengthClass(password)}`}></div>
+                <div className="password-strength" aria-live="polite">
+                  <div className={`strength-bar strength-${getStrengthClass(password)}`} />
                   <span className="strength-text">{getStrengthText(password)}</span>
                 </div>
               )}
 
               {message && (
-                <p className={messageType === "success" ? "success-message" : "error-message"}>
+                <p
+                  role="alert"
+                  className={
+                    messageType === "success" ? "success-message" : "error-message"
+                  }
+                >
                   {message}
                 </p>
               )}
 
-              <button type="submit" className="auth-submit-btn" disabled={isLoading}>
+              <button
+                type="submit"
+                className="auth-submit-btn"
+                disabled={isLoading}
+              >
                 {isLoading ? (
                   <>
-                    <span className="button-spinner"></span>
+                    <span className="button-spinner" aria-hidden="true" />
                     Signing up...
                   </>
                 ) : (
                   <>
-                    <FaUserPlus style={{ marginRight: "10px" }} /> Sign Up
+                    <FiUserPlus aria-hidden="true" />
+                    Sign Up
                   </>
                 )}
               </button>
@@ -211,12 +208,15 @@ const Signup = () => {
             <div className="auth-footer-cta">
               <p>
                 Already have an account?{" "}
-                <span className="link-like" onClick={() => navigate("/login")}>
+                <button
+                  type="button"
+                  className="link-like"
+                  onClick={() => navigate("/login")}
+                >
                   Log In
-                </span>
+                </button>
               </p>
             </div>
-
           </div>
         </div>
       </div>

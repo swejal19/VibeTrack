@@ -1,6 +1,5 @@
-
 import React, { useState, useLayoutEffect } from "react";
-import { FaEnvelope, FaLock, FaSignInAlt } from "react-icons/fa";
+import { FiMail, FiLock, FiLogIn } from "react-icons/fi";
 import { useNavigate, useLocation } from "react-router-dom";
 import Header from "../components/Header";
 import "./Auth.css";
@@ -16,15 +15,15 @@ const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   useLayoutEffect(() => {
-  if (!message) return;
+    if (!message) return;
 
-  const timer = setTimeout(() => {
-    setMessage("");
-    setMessageType("");
-  }, 3000);
+    const timer = setTimeout(() => {
+      setMessage("");
+      setMessageType("");
+    }, 3000);
 
-  return () => clearTimeout(timer);
-}, [message]);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -75,109 +74,116 @@ const Login = () => {
     }
   };
 
-useLayoutEffect(() => {
-  const ctx = gsap.context(() => {
-    
-    gsap.set(".auth-page .auth-card, .auth-page .auth-bg-blob", {
-      opacity: 1,
-      clearProps: "all"
+  useLayoutEffect(() => {
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.from(".auth-page .auth-card", {
+        opacity: 0,
+        y: 12,
+        duration: 0.4,
+        ease: "power3.out",
+      });
     });
-
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-
-    tl.from(".auth-page .auth-bg-blob", {
-      opacity: 0,
-      scale: 0.85,
-      duration: 0.8
-    });
-
-    tl.from(".auth-page .auth-card", {
-      opacity: 0,
-      y: 40,
-      duration: 0.7
-    }, "-=0.3");
-
-    tl.from(".auth-page .auth-card .input-group", {
-      opacity: 0,
-      y: 10,
-      duration: 0.4,
-      stagger: 0.08
-    });
-
-  });
-
-  return () => ctx.revert();
-}, []);
-
+    return () => mm.revert();
+  }, []);
 
   return (
     <div className="auth-page">
       <div className="auth-page-full">
         <Header />
 
-        <div className="auth-page-wrapper auth-bg">
-          <div className="auth-bg-blob blob-left" />
-          <div className="auth-bg-blob blob-right" />
-
-          {/* card */}
-          <div className="auth-card glass-card">
-            <h2 className="auth-title">Welcome Back</h2>
-            <p className="auth-subtitle">Log in to access your saved playlists.</p>
+        <div className="auth-page-wrapper">
+          <div className="auth-card">
+            <h1 className="auth-title">Log in</h1>
+            <p className="auth-subtitle">
+              Access your liked tracks and mood history.
+            </p>
 
             <form className="auth-form" onSubmit={handleSubmit}>
-              <div className="input-group">
-                <FaEnvelope className="input-icon" />
-                <input
-                  type="email"
-                  placeholder="Email Address"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
+              <div className="auth-field">
+                <label className="auth-field-label" htmlFor="login-email">
+                  Email address
+                </label>
+                <div className="input-group">
+                  <FiMail className="input-icon" aria-hidden="true" />
+                  <input
+                    id="login-email"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
 
-              <div className="input-group">
-                <FaLock className="input-icon" />
-                <input
-                  type="password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
+              <div className="auth-field">
+                <label className="auth-field-label" htmlFor="login-password">
+                  Password
+                </label>
+                <div className="input-group">
+                  <FiLock className="input-icon" aria-hidden="true" />
+                  <input
+                    id="login-password"
+                    type="password"
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
 
               {message && (
-                <p className={messageType === "success" ? "success-message" : "error-message"}>
+                <p
+                  role="alert"
+                  className={
+                    messageType === "success" ? "success-message" : "error-message"
+                  }
+                >
                   {message}
                 </p>
               )}
 
-              <button type="submit" className="auth-submit-btn" disabled={isLoading}>
+              <button
+                type="submit"
+                className="auth-submit-btn"
+                disabled={isLoading}
+              >
                 {isLoading ? (
                   <>
-                    <span className="button-spinner"></span> Logging in...
+                    <span className="button-spinner" aria-hidden="true" />
+                    Logging in...
                   </>
                 ) : (
                   <>
-                    <FaSignInAlt style={{ marginRight: "10px" }} /> Log In
+                    <FiLogIn aria-hidden="true" />
+                    Log In
                   </>
                 )}
               </button>
 
               <p className="auth-link-row">
-                <span className="link-like" onClick={() => navigate("/forgot-password")}>
-                  Forgot Password?
-                </span>
+                <button
+                  type="button"
+                  className="link-like"
+                  onClick={() => navigate("/forgot-password")}
+                >
+                  Forgot password?
+                </button>
               </p>
             </form>
 
             <div className="auth-footer-cta">
               <p>
-                Don't have an account?{" "}
-                <span className="link-like" onClick={() => navigate("/signup")}>
+                New to VibeTrack?{" "}
+                <button
+                  type="button"
+                  className="link-like"
+                  onClick={() => navigate("/signup")}
+                >
                   Sign Up
-                </span>
+                </button>
               </p>
             </div>
           </div>

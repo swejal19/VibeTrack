@@ -1,9 +1,9 @@
-
-
 import React, { useState, useEffect } from "react";
-import { resetPassword } from "../api/backend";
-import "../pages/Home.css";
+import { FiLock, FiArrowLeft } from "react-icons/fi";
 import { useNavigate, useLocation } from "react-router-dom";
+import Header from "../components/Header";
+import { resetPassword } from "../api/backend";
+import "./Auth.css";
 
 const ResetPasswordPage = ({ email: initialEmail, token: initialToken }) => {
   const [email, setEmail] = useState(initialEmail || "");
@@ -18,10 +18,13 @@ const ResetPasswordPage = ({ email: initialEmail, token: initialToken }) => {
   useEffect(() => {
     if (!message) return;
 
-    const timer = setTimeout(() => {
-      setMessage("");
-      setMessageType("");
-    }, messageType === "success" ? 3000 : 4000);
+    const timer = setTimeout(
+      () => {
+        setMessage("");
+        setMessageType("");
+      },
+      messageType === "success" ? 3000 : 4000
+    );
 
     return () => clearTimeout(timer);
   }, [message, messageType]);
@@ -39,7 +42,6 @@ const ResetPasswordPage = ({ email: initialEmail, token: initialToken }) => {
       }
     }
   }, [email, token, location, navigate]);
-
 
   const [isLoading, setIsLoading] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -62,7 +64,6 @@ const ResetPasswordPage = ({ email: initialEmail, token: initialToken }) => {
     if (!/[0-9]/.test(pass)) return "Password must contain a number";
     return null;
   };
-
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -95,53 +96,102 @@ const ResetPasswordPage = ({ email: initialEmail, token: initialToken }) => {
   };
 
   return (
-    <div className="forgot-reset-container">
-      <div className="auth-card">
-        <h2>Reset Password</h2>
-        <p>Enter your new password below.</p>
+    <div className="auth-page">
+      <div className="auth-page-full">
+        <Header />
 
-        <form onSubmit={handleSubmit}>
-          <div className="input-group">
-            <input
-              type="password"
-              placeholder="New Password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-            />
-
-            {newPassword && (
-              <p className={`password-strength ${getStrengthClass(newPassword)}`}>
-                Strength: {getStrengthText(newPassword)}
-              </p>
-            )}
-          </div>
-
-          <div className="input-group">
-            <input
-              type="password"
-              placeholder="Confirm New Password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-            />
-          </div>
-
-          {message && (
-            <p className={messageType === "success" ? "success-message" : "error-message"}>
-              {message}
+        <div className="auth-page-wrapper">
+          <div className="auth-card">
+            <h1 className="auth-title">Set new password</h1>
+            <p className="auth-subtitle">
+              Choose a strong password for your VibeTrack account.
             </p>
-          )}
 
-          <button type="submit" className="auth-submit-btn" disabled={isLoading}>
-            {isLoading ? "Resetting..." : "Reset Password"}
-          </button>
-        </form>
+            <form className="auth-form" onSubmit={handleSubmit}>
+              <div className="auth-field">
+                <label className="auth-field-label" htmlFor="reset-new-password">
+                  New password
+                </label>
+                <div className="input-group">
+                  <FiLock className="input-icon" aria-hidden="true" />
+                  <input
+                    id="reset-new-password"
+                    type="password"
+                    placeholder="8+ chars, uppercase & number"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                  />
+                </div>
+                {newPassword && (
+                  <div className="password-strength" aria-live="polite">
+                    <div
+                      className={`strength-bar strength-${getStrengthClass(newPassword)}`}
+                    />
+                    <span className="strength-text">
+                      {getStrengthText(newPassword)}
+                    </span>
+                  </div>
+                )}
+              </div>
 
+              <div className="auth-field">
+                <label
+                  className="auth-field-label"
+                  htmlFor="reset-confirm-password"
+                >
+                  Confirm new password
+                </label>
+                <div className="input-group">
+                  <FiLock className="input-icon" aria-hidden="true" />
+                  <input
+                    id="reset-confirm-password"
+                    type="password"
+                    placeholder="Repeat new password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
 
-        <p className="back-to-login" onClick={() => navigate("/login")}>
-          ← Back to Login
-        </p>
+              {message && (
+                <p
+                  role="alert"
+                  className={
+                    messageType === "success" ? "success-message" : "error-message"
+                  }
+                >
+                  {message}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="auth-submit-btn"
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <>
+                    <span className="button-spinner" aria-hidden="true" />
+                    Resetting...
+                  </>
+                ) : (
+                  "Reset Password"
+                )}
+              </button>
+            </form>
+
+            <button
+              type="button"
+              className="back-to-login"
+              onClick={() => navigate("/login")}
+            >
+              <FiArrowLeft aria-hidden="true" />
+              Back to Login
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

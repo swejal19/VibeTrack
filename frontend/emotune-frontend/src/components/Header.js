@@ -1,9 +1,25 @@
 import React from "react";
 import "./Header.css";
 
-import { FaUser, FaSignOutAlt, FaHome, FaArrowLeft } from "react-icons/fa";
+import { FiUser, FiLogOut, FiHome, FiArrowLeft } from "react-icons/fi";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+
+const BrandMark = () => (
+  <svg
+    className="brand-mark"
+    width="18"
+    height="18"
+    viewBox="0 0 18 18"
+    fill="none"
+    aria-hidden="true"
+  >
+    <rect x="1.5" y="6" width="2" height="6" rx="1" fill="currentColor" />
+    <rect x="5.5" y="3" width="2" height="12" rx="1" fill="currentColor" />
+    <rect x="9.5" y="5" width="2" height="8" rx="1" fill="currentColor" />
+    <rect x="13.5" y="7" width="2" height="4" rx="1" fill="currentColor" />
+  </svg>
+);
 
 const Header = () => {
   const navigate = useNavigate();
@@ -45,9 +61,15 @@ const Header = () => {
   return (
     <header className="modern-header">
       <div className="header-inner">
-        <h2 className="logo" onClick={() => navigate("/")}>
-          🎶 VibeTrack
-        </h2>
+        <button
+          type="button"
+          className="logo"
+          onClick={() => navigate("/")}
+          aria-label="VibeTrack"
+        >
+          <BrandMark />
+          <span>VibeTrack</span>
+        </button>
 
         {isInitialized && (
           <nav className="nav-menu-modern" aria-label="Main navigation">
@@ -56,7 +78,7 @@ const Header = () => {
               <>
                 <button
                   type="button"
-                  className="nav-btn login"
+                  className="nav-btn ghost login"
                   onClick={() => navigate("/login")}
                 >
                   Login
@@ -77,7 +99,7 @@ const Header = () => {
                 className="nav-btn danger"
                 onClick={handleLogout}
               >
-                <FaSignOutAlt aria-hidden="true" />{" "}
+                <FiLogOut aria-hidden="true" />
                 <span className="btn-text">Logout</span>
               </button>
             )}
@@ -89,7 +111,7 @@ const Header = () => {
                 className="nav-btn"
                 onClick={() => navigate("/")}
               >
-                <FaHome aria-hidden="true" />{" "}
+                <FiHome aria-hidden="true" />
                 <span className="btn-text">Home</span>
               </button>
             )}
@@ -99,10 +121,10 @@ const Header = () => {
               <>
                 <button
                   type="button"
-                  className="nav-btn"
+                  className="nav-btn ghost"
                   onClick={() => navigate("/")}
                 >
-                  <FaHome aria-hidden="true" />{" "}
+                  <FiHome aria-hidden="true" />
                   <span className="btn-text">Home</span>
                 </button>
 
@@ -113,7 +135,7 @@ const Header = () => {
                     navigate("/profile", { state: { from: location } })
                   }
                 >
-                  <FaUser aria-hidden="true" />{" "}
+                  <FiUser aria-hidden="true" />
                   <span className="btn-text">Profile</span>
                 </button>
 
@@ -122,7 +144,7 @@ const Header = () => {
                   className="nav-btn danger"
                   onClick={handleLogout}
                 >
-                  <FaSignOutAlt aria-hidden="true" />{" "}
+                  <FiLogOut aria-hidden="true" />
                   <span className="btn-text">Logout</span>
                 </button>
               </>
@@ -136,7 +158,7 @@ const Header = () => {
                   className="nav-btn"
                   onClick={handleBack}
                 >
-                  <FaArrowLeft aria-hidden="true" />{" "}
+                  <FiArrowLeft aria-hidden="true" />
                   <span className="btn-text">Back</span>
                 </button>
 
@@ -145,7 +167,7 @@ const Header = () => {
                   className="nav-btn danger"
                   onClick={handleLogout}
                 >
-                  <FaSignOutAlt aria-hidden="true" />{" "}
+                  <FiLogOut aria-hidden="true" />
                   <span className="btn-text">Logout</span>
                 </button>
               </>

@@ -100,3 +100,8 @@ logs/
 # Local Docs (do not push)
 # =========================
 /docs/
+
+# =========================
+# Local AI Agent Skills
+# =========================
+/.agents/

@@ -426,12 +426,12 @@ const LandingPage = () => {
                 <span className="lp2-mask-line">Sound follows</span>
               </span>
               <span className="lp2-mask">
-                <span className="lp2-mask-line">your expression.</span>
+                <span className="lp2-mask-line">your expression</span>
               </span>
             </h1>
 
             <p className="lp2-hero-sub lp2-hero-fade">
-              A quiet listening room powered by facial expression recognition —
+              A quiet listening room powered by facial expression recognition
               capturing how you look and playing previews that fit the moment.
             </p>
           </div>
@@ -501,7 +501,7 @@ const LandingPage = () => {
               Built like a listening instrument
             </h2>
             <p className="lp2-section-desc">
-              Every stage stays purposeful — from the frame you capture to the
+              Every stage stays purposeful from the frame you capture to the
               previews you play and the history you keep.
             </p>
             <div className="lp2-progress-rail" aria-hidden="true">
@@ -549,7 +549,7 @@ const LandingPage = () => {
             </h2>
             <p className="lp2-manifesto-note">
               VibeTrack skips endless genre folders and reads a single
-              expression — turning the moment you are in into music worth
+              expression turning the moment you are in into music worth
               hearing, without keeping your photo.
             </p>
           </div>
